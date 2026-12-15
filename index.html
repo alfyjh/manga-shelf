@@ -470,7 +470,7 @@ var store = null;
 
 function coverImg(d){ var c = d.info && safeCover(d.info.cover); return c ? '<img class="cov" src="'+esc(c)+'" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' : ''; }
 function dname(d){ return d.title || d.name; }
-function applyTitle(doc, info){ if(!doc.titleUser && info && info.conf !== "low" && info.matched && info.matched !== doc.name) doc.title = info.matched; }
+function applyTitle(doc, info){ if(!doc.titleUser && info && info.conf !== "low" && info.matched){ if(info.matched !== doc.name) doc.title = info.matched; else delete doc.title; } }
 function effTotal(doc){
   var i = doc.info, c = (i && i.count && i.conf !== "low") ? i.count : null;
   if(doc.totalPin && doc.total) return doc.total;
@@ -1815,7 +1815,10 @@ async function lookupSeries(key){
   var info = { q:old.q||"", at:new Date().toISOString(), user:user, nf:!media.length };
   if(media.length){
     var best = media.slice().sort(function(a,b){ return scoreMedia(q,b) - scoreMedia(q,a); })[0], sc = scoreMedia(q,best);
-    info.matched = cap((best.title && (best.title.english || best.title.romaji)) || "",120);
+    var nmList = [best.title && best.title.english, best.title && best.title.romaji].concat(best.synonyms || []).filter(Boolean);
+    var pick = (best.title && best.title.english) || nmList.slice().sort(function(x,y){ return simil(q,y) - simil(q,x); })[0] || "";
+    if(!(best.title && best.title.english) && simil(q, pick) < 0.8) pick = best.title && best.title.romaji || pick;
+    info.matched = cap(pick,120);
     info.orig = posInt(best.volumes) || old.orig || null; info.en = old.en || null;
     info.count = info.en || info.orig || null;
     info.status = user.status ? old.status : (ANI_STATUS[best.status] || "");
