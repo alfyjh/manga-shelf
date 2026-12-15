@@ -1461,7 +1461,7 @@ document.addEventListener("click", function(e){
       if(!list.length){ pbox.textContent = "Nothing found for \u201c" + pq + "\u201d. Try a different spelling."; return; }
       pbox.innerHTML = list.map(function(m,ix){
         var t = (m.title && (m.title.english || m.title.romaji)) || "", alt = (m.synonyms||[]).slice(0,2).join(", ");
-        var meta = [m.ol ? "Open Library" : "AniList", m.format ? String(m.format).replace(/_/g," ").toLowerCase() : "", m.volumes ? m.volumes + " vol" : "", ANI_STATUS[m.status] || ""].filter(Boolean).join(" \u00b7 ");
+        var meta = [m.ol ? "Open Library" : "AniList", m.format ? String(m.format).replace(/_/g," ").toLowerCase() : "", m.volumes ? m.volumes + " vol" : (m.vols > 1 ? m.vols + " volumes found" : ""), ANI_STATUS[m.status] || ""].filter(Boolean).join(" \u00b7 ");
         var cv = safeCover(m.coverImage && m.coverImage.large);
         return '<div class="pick">' + (cv ? '<img src="'+esc(cv)+'" alt="" loading="lazy" referrerpolicy="no-referrer">' : '<img alt="">') + '<div class="pt"><b>'+esc(t)+'</b><span class="muted">'+esc(meta)+(alt ? ' \u00b7 also \u201c'+esc(alt)+'\u201d' : '')+'</span></div><button type="button" class="btn small" data-pickuse="'+esc(pk0)+'|'+ix+'">Use this</button></div>';
       }).join("");
@@ -1849,16 +1849,26 @@ async function aniSearch(name){
 /* Open Library: regular novels. Only the typed title is sent. */
 async function olSearch(q){
   try{
-    var r = await fetch("https://openlibrary.org/search.json?limit=6&fields=key,title,subtitle,author_name,first_publish_year,cover_i&q=" + encodeURIComponent(q));
+    var r = await fetch("https://openlibrary.org/search.json?fields=key,title,subtitle,author_name,first_publish_year,cover_i&limit=24&q=" + encodeURIComponent(q));
     if(!r.ok) return [];
     var j = await r.json();
-    return (j.docs || []).filter(function(d){ return d && d.title && /^\/works\/OL\d+W$/.test(d.key || "") && !/summary|review|study guide|analysis|workbook|trivia|companion|sparknotes|cliffs|collection|box ?set/i.test(d.title + " " + (d.subtitle || "")); }).map(function(d){
+    var seen = {}, out = [];
+    (j.docs || []).filter(function(d){ return d && d.title && /^\/works\/OL\d+W$/.test(d.key || "") && !/summary|review|study guide|analysis|workbook|trivia|companion|sparknotes|cliffs|collection|box ?set|omnibus/i.test(d.title + " " + (d.subtitle || "")); }).forEach(function(d){
+      /* light novels come back one result per volume, so fold "Title, Vol. 3" into one entry for the whole series */
+      var base = String(d.title).replace(/\s*[,:\-–(]?\s*(?:vol(?:ume)?\.?|book|part|no\.?|#)\s*\d+[\s\S]*$/i, "").replace(/\s+\d{1,2}\s*$/, "").replace(/\s*\((?:light )?novels?\)\s*$/i, "").replace(/\s*--\s*/g, " \u2013 ").trim() || d.title;
+      var k = normS(base);
+      var qt = normS(q).split(" ").filter(function(t){ return t.length > 1; }), nb = " " + normS(base + " " + (d.author_name || []).join(" ")) + " ";
+      if(qt.length && qt.filter(function(t){ return nb.indexOf(" " + t) >= 0; }).length < Math.ceil(qt.length / 2) && simil(q, base) < 0.5) return;
+      if(seen[k]){ seen[k].vols++; if(!seen[k].coverImage.large && d.cover_i) seen[k].coverImage.large = "https://covers.openlibrary.org/b/id/" + (d.cover_i|0) + "-M.jpg"; return; }
       var au = (d.author_name || []).slice(0,2).join(", "), yr = d.first_publish_year || "";
-      return { ol:true, id:null, siteUrl:"https://openlibrary.org" + d.key, format:"NOVEL", status:"", volumes:null,
-        description:[au && "By " + au, yr && "First published " + yr].filter(Boolean).join(". ") + ".",
+      var folded = base !== d.title;
+      seen[k] = { ol:true, id:null, vols:1, siteUrl:"https://openlibrary.org/search?q=" + encodeURIComponent(base), format:folded ? "NOVEL SERIES" : "NOVEL", status:"", volumes:null,
+        description:[au && "By " + au, !folded && yr && "First published " + yr].filter(Boolean).join(". ") + ".",
         coverImage:{ large: d.cover_i ? "https://covers.openlibrary.org/b/id/" + (d.cover_i|0) + "-M.jpg" : "" },
-        title:{ english:d.title + (d.subtitle ? ": " + d.subtitle : ""), romaji:null }, synonyms:[], author:au };
+        title:{ english:folded ? base : d.title + (d.subtitle ? ": " + d.subtitle : ""), romaji:null }, synonyms:[], author:au };
+      out.push(seen[k]);
     });
+    return out.slice(0,6);
   }catch(e){ return []; }
 }
 async function aniById(id){
