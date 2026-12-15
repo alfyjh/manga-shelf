@@ -1898,7 +1898,7 @@ async function lookupSeries(key, forced){
     var pick = (best.title && best.title.english) || nmList.slice().sort(function(x,y){ return simil(q,y) - simil(q,x); })[0] || "";
     if(!(best.title && best.title.english) && simil(q, pick) < 0.8) pick = best.title && best.title.romaji || pick;
     info.matched = cap(pick,120);
-    info.orig = posInt(best.volumes) || old.orig || null; info.en = old.en || null;
+    info.orig = posInt(best.volumes) || (forced ? null : old.orig) || null; info.en = forced ? null : (old.en || null);
     info.count = info.en || info.orig || null;
     info.status = (user.status || best.ol) ? old.status : (ANI_STATUS[best.status] || "");
     info.desc = user.desc ? old.desc : cap(tidyDesc(best.description),400);
@@ -1906,7 +1906,7 @@ async function lookupSeries(key, forced){
     info.upcoming = old.upcoming || "";
     info.conf = (forced || info.aid) ? "high" : sc >= 0.85 ? "high" : sc >= 0.6 ? "medium" : "low";
     info.sources = (typeof best.siteUrl === "string" && best.siteUrl.indexOf("https://") === 0) ? [{ title:best.ol ? "Open Library" : "AniList", url:best.siteUrl }] : [];
-    (old.sources || []).forEach(function(s){ if(info.sources.length < 4 && s && s.url && s.title !== "AniList" && !info.sources.some(function(x){ return x.url === s.url; })) info.sources.push(s); });
+    (forced ? [] : (old.sources || [])).forEach(function(s){ if(info.sources.length < 4 && s && s.url && s.title !== "AniList" && !info.sources.some(function(x){ return x.url === s.url; })) info.sources.push(s); });
   }else{
     info.status = user.status ? old.status : ""; info.desc = user.desc ? old.desc : "";
   }
