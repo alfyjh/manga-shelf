@@ -280,6 +280,9 @@ details[open] summary{margin-bottom:10px}
 }
 .cov{width:48px;height:68px;object-fit:cover;border-radius:5px;background:var(--line);flex:none;box-shadow:0 1px 3px rgba(0,0,0,.25);margin-right:2px}
 .card[data-level="titles"] .cov{width:34px;height:48px}
+/* read-only while showing the saved copy (offline, or until GitHub has answered) */
+body.ro .vol,body.ro .pin{pointer-events:none}
+body.ro :is(button,label.btn,label.sheet-item,select,input,textarea):not(.vol):not(.pin):not([data-kind],[data-tab],[data-shop],[data-toggle],[data-filter],[data-sheetclose],[data-retry],[data-signout],[data-reconnect],#q){pointer-events:none;opacity:.5}
 .ctl{display:contents}
 @media (max-width:700px){
   /* filter tabs: one full-width grid */
@@ -332,6 +335,7 @@ details[open] summary{margin-bottom:10px}
 
   <div class="seg" id="kinds" role="group" aria-label="Library"></div>
   <div id="notice"></div>
+  <div id="roBar"></div>
   <section class="stats" id="stats" aria-label="Summary"></section>
   <div id="lookupBar"></div>
   <section id="shop" class="shop" hidden aria-label="Shopping list"></section>
@@ -525,6 +529,20 @@ function ghErr(r, what){
   if(r.status === 401 || r.status === 403 || r.status === 404) e.code = "auth";
   return e;
 }
+/* ---------- saved copy of the shelf: instant open and offline viewing ---------- */
+function cacheRead(){ try{ var c = JSON.parse(localStorage.getItem("ms-cache") || "null"); return (c && c.repo === ghRepo() && c.data && typeof c.data === "object") ? c : null; }catch(e){ return null; } }
+function cacheWrite(repo, all){ try{ localStorage.setItem("ms-cache", JSON.stringify({ repo:repo, at:Date.now(), data:all })); }catch(e){} }
+function dataToState(all){
+  S = { series:{}, meta:{ unmatched:[], dismissed:[], aliases:{}, lastImport:"", lastCount:0 } };
+  Object.keys(all).forEach(function(id){
+    if(id === "meta"){
+      var m = all[id] || {};
+      S.meta = { unmatched:m.unmatched||[], dismissed:m.dismissed||[], aliases:m.aliases||{}, lastImport:m.lastImport||"", lastCount:m.lastCount||0, noBanner:!!m.noBanner, lastBackup:m.lastBackup||"", sort:m.sort||"recent", view:m.view||"compact", claudeLookup:!!m.claudeLookup };
+    }else if(id.indexOf("s_") === 0){
+      var d = all[id]; if(d && d.name){ d.vols = d.vols || {}; S.series[id.slice(2)] = d; }
+    }
+  });
+}
 function githubStore(repo, token){
   var all = {}, sha = null, dirty = {}, timer = null, running = false, failed = 0;
   async function pull(){
@@ -551,7 +569,7 @@ function githubStore(repo, token){
         var body = { message:"Update shelf " + new Date().toISOString().slice(0,16).replace("T"," "), content:b64enc(JSON.stringify(all)) };
         if(sha) body.sha = sha;
         var r = await ghFetch(repo, token, "/contents/data.json", { method:"PUT", body:JSON.stringify(body) });
-        if(r.ok){ sha = (await r.json()).content.sha; return; }
+        if(r.ok){ sha = (await r.json()).content.sha; cacheWrite(repo, all); return; }
         if(r.status === 409 || r.status === 422){ all = applyDirty(await pull(), snap); continue; }
         throw ghErr(r, "Couldn't save");
       }
@@ -585,7 +603,7 @@ function githubStore(repo, token){
   return {
     mode:"github", async:true,
     idle:function(){ return !running && !timer && !Object.keys(dirty).length; },
-    load:async function(){ all = await pull(); return JSON.parse(JSON.stringify(all)); },
+    load:async function(){ all = await pull(); cacheWrite(repo, all); return JSON.parse(JSON.stringify(all)); },
     save:function(id,obj){ all[id] = JSON.parse(JSON.stringify(obj)); dirty[id] = all[id]; schedule(); return Promise.resolve(); },
     del:function(id){ delete all[id]; dirty[id] = null; schedule(); return Promise.resolve(); }
   };
@@ -1413,7 +1431,7 @@ document.addEventListener("click", function(e){
   if(b.dataset.dorestore){ doRestore(); return; }
   if(b.dataset.cancelrestore){ pendingRestore = null; document.getElementById("notice").innerHTML = ""; return; }
   if(b.dataset.setup){ doSetup(); return; }
-  if(b.dataset.signout){ try{ localStorage.removeItem("ms-token"); }catch(e){} location.reload(); return; }
+  if(b.dataset.signout){ try{ localStorage.removeItem("ms-token"); localStorage.removeItem("ms-cache"); }catch(e){} location.reload(); return; }
   if(b.dataset.retry){ document.getElementById("notice").innerHTML=""; boot(); return; }
   if(b.dataset.filter){ ui.filter = b.dataset.filter; render(); return; }
   if(b.dataset.kind){ ui.kind = b.dataset.kind; ui.filter = "started"; ui.q = ""; render(); return; }
@@ -1823,38 +1841,47 @@ function saveInfoEdits(key){
 if("serviceWorker" in navigator && location.protocol === "https:"){ window.addEventListener("load", function(){ navigator.serviceWorker.register("sw.js").catch(function(){}); }); }
 
 /* ---------- boot ---------- */
+var booted = false;
+function roBanner(cached, err, authFail){
+  var when = cached ? new Date(cached.at).toLocaleString([], { day:"numeric", month:"short", hour:"2-digit", minute:"2-digit" }) : "";
+  document.getElementById("roBar").innerHTML = '<div class="msg warn" role="status">Can\u2019t reach GitHub' + (err ? ' (' + esc(err) + ')' : '') + '. Showing your shelf as saved on ' + esc(when) + '. Editing is off until it reconnects. <button type="button" class="btn small" data-retry="1">Try again</button>' + (authFail ? ' <button type="button" class="btn small" data-signout="1">Change token</button>' : '') + '</div>';
+}
 async function boot(){
   setStatus("Loading your shelf\u2026");
-  var attempt = 0, loaded = false, lastErr = "";
+  var attempt = 0, loaded = false, lastErr = "", authFail = false, cached = null;
   if(!ghToken()){ store = null; setStatus(""); render(); showSetup(""); return; }
+  if(!booted && (cached = cacheRead())){
+    dataToState(cached.data); document.body.classList.add("ro");
+    ui.view = S.meta.view || "compact"; render();
+    var cr0 = document.getElementById("connRepo"); if(cr0){ cr0.textContent = ghRepo(); document.getElementById("connSec").hidden = false; }
+    setStatus("Showing your saved shelf, updating from GitHub\u2026");
+  }
   while(attempt < 3 && !loaded){
     attempt++;
     try{
       store = githubStore(ghRepo(), ghToken());
       var all = await store.load();
-      S = { series:{}, meta:{ unmatched:[], dismissed:[], aliases:{}, lastImport:"", lastCount:0 } };
-      Object.keys(all).forEach(function(id){
-        if(id === "meta"){
-          var m = all[id] || {};
-          S.meta = { unmatched:m.unmatched||[], dismissed:m.dismissed||[], aliases:m.aliases||{}, lastImport:m.lastImport||"", lastCount:m.lastCount||0, noBanner:!!m.noBanner, lastBackup:m.lastBackup||"", sort:m.sort||"recent", view:m.view||"compact", claudeLookup:!!m.claudeLookup };
-        }else if(id.indexOf("s_") === 0){
-          var d = all[id]; if(d && d.name){ d.vols = d.vols || {}; S.series[id.slice(2)] = d; }
-        }
-      });
+      dataToState(all);
       loaded = true;
-    }catch(e){ lastErr = (e && e.message) ? e.message : "read failed"; if(e && e.code === "auth") attempt = 99; else await new Promise(function(r){ setTimeout(r, 1500*attempt); }); }
+    }catch(e){ lastErr = (e && e.message) ? e.message : "read failed"; if(e && e.code === "auth"){ attempt = 99; authFail = true; } else if(cached){ attempt = 99; } else await new Promise(function(r){ setTimeout(r, 1500*attempt); }); }
   }
   setStatus("");
-  var cr = document.getElementById("connRepo"); if(cr && loaded){ cr.textContent = ghRepo(); document.getElementById("connSec").hidden = false; }
+  if(loaded){
+    booted = true; document.body.classList.remove("ro"); document.getElementById("roBar").innerHTML = "";
+    var cr = document.getElementById("connRepo"); if(cr){ cr.textContent = ghRepo(); document.getElementById("connSec").hidden = false; }
+    ui.view = S.meta.view || "compact";
+    render();
+    backfillCovers();
+    return;
+  }
+  store = null;
+  if(cached){ roBanner(cached, lastErr, authFail); return; }
   ui.view = S.meta.view || "compact";
   render();
-  if(loaded) backfillCovers();
-  if(!loaded){
-    store = null;
-    var n = document.getElementById("notice");
-    n.innerHTML = '<div class="msg warn" role="alert">Couldn\u2019t load your saved shelf' + (lastErr ? ' (' + esc(lastErr) + ')' : '') + '. Importing is switched off until it loads, so nothing gets overwritten. <button type="button" class="btn small" data-retry="1">Try again</button> <button type="button" class="btn small" data-signout="1">Change token</button></div>';
-  }
+  var n = document.getElementById("notice");
+  n.innerHTML = '<div class="msg warn" role="alert">Couldn\u2019t load your saved shelf' + (lastErr ? ' (' + esc(lastErr) + ')' : '') + '. Importing is switched off until it loads, so nothing gets overwritten. <button type="button" class="btn small" data-retry="1">Try again</button> <button type="button" class="btn small" data-signout="1">Change token</button></div>';
 }
+window.addEventListener("online", function(){ if(document.body.classList.contains("ro") && ghToken()) boot(); });
 store = null;
 boot();
 })();
