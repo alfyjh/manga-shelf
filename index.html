@@ -2,7 +2,15 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#2f3d9e">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Shelf">
+<meta name="apple-mobile-web-app-status-bar-style" content="default">
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="icon" type="image/png" href="icon-192.png">
 <title>Manga shelf tracker</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -10,6 +18,7 @@
 <style>
 /* Layout idea: a stack of series cards, each a shelf of numbered volume spines. Summary first, then filters, then shelves. */
 :root{
+  --safe-t:env(safe-area-inset-top,0px); --safe-b:env(safe-area-inset-bottom,0px);
   --bg:#f2f3f7; --surface:#ffffff; --ink:#151826; --muted:#5d6377; --line:#dcdfe8;
   --read:#2f3d9e; --read-ink:#ffffff;
   --own:#0f7f70; --own-bg:#dcf2ee;
@@ -37,7 +46,7 @@
 }
 *{box-sizing:border-box}
 html,body{margin:0}
-body{background:var(--bg);color:var(--ink);font:15px/1.5 var(--font-body);-webkit-text-size-adjust:100%}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 var(--font-body);-webkit-text-size-adjust:100%;-webkit-tap-highlight-color:transparent;padding-bottom:var(--safe-b)}
 .wrap{max-width:980px;margin:0 auto;padding:24px 16px 80px;display:flex;flex-direction:column;gap:20px}
 h1,h2,h3{font-family:var(--font-display);text-wrap:balance;margin:0;line-height:1.15}
 h1{font-size:30px;letter-spacing:-.01em}
@@ -1659,6 +1668,9 @@ function saveInfoEdits(key){
   i.nf = false;
   saveSeries(key); render(); keepScroll();
 }
+
+/* ---------- installable app: offline shell ---------- */
+if("serviceWorker" in navigator && location.protocol === "https:"){ window.addEventListener("load", function(){ navigator.serviceWorker.register("sw.js").catch(function(){}); }); }
 
 /* ---------- boot ---------- */
 async function boot(){
