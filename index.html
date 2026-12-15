@@ -1442,12 +1442,14 @@ document.addEventListener("click", function(e){
     var pk0=b.dataset.pickfind, pqi=document.getElementById("sq-"+pk0), pbox=document.getElementById("pk-"+pk0), pq=pqi?pqi.value.trim():"";
     if(!pbox || !pq) return;
     pbox.textContent = "Searching\u2026";
-    aniSearch(pq).then(function(list){
+    var pdoc = S.series[pk0];
+    Promise.all([aniSearch(pq), pdoc && kindOf(pdoc) === "novel" ? olSearch(pq) : Promise.resolve([])]).then(function(rs){
+      var list = rs[0].concat(rs[1]);
       window.__picks = window.__picks || {}; window.__picks[pk0] = list;
       if(!list.length){ pbox.textContent = "Nothing found for \u201c" + pq + "\u201d. Try a different spelling."; return; }
       pbox.innerHTML = list.map(function(m,ix){
         var t = (m.title && (m.title.english || m.title.romaji)) || "", alt = (m.synonyms||[]).slice(0,2).join(", ");
-        var meta = [m.format ? String(m.format).replace(/_/g," ").toLowerCase() : "", m.volumes ? m.volumes + " vol" : "", ANI_STATUS[m.status] || ""].filter(Boolean).join(" \u00b7 ");
+        var meta = [m.ol ? "Open Library" : "AniList", m.format ? String(m.format).replace(/_/g," ").toLowerCase() : "", m.volumes ? m.volumes + " vol" : "", ANI_STATUS[m.status] || ""].filter(Boolean).join(" \u00b7 ");
         var cv = safeCover(m.coverImage && m.coverImage.large);
         return '<div class="pick">' + (cv ? '<img src="'+esc(cv)+'" alt="" loading="lazy" referrerpolicy="no-referrer">' : '<img alt="">') + '<div class="pt"><b>'+esc(t)+'</b><span class="muted">'+esc(meta)+(alt ? ' \u00b7 also \u201c'+esc(alt)+'\u201d' : '')+'</span></div><button type="button" class="btn small" data-pickuse="'+esc(pk0)+'|'+ix+'">Use this</button></div>';
       }).join("");
@@ -1775,7 +1777,7 @@ function tidyDesc(t){
   var cut = t.slice(0,280), stop = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("! "), cut.lastIndexOf("? "));
   return stop > 120 ? cut.slice(0, stop+1) : cut.slice(0, cut.lastIndexOf(" ")) + "…";
 }
-function safeCover(u){ return (typeof u === "string" && /^https:\/\/[a-z0-9.-]*anilist\.co\//i.test(u) && u.length < 300) ? u : ""; }
+function safeCover(u){ return (typeof u === "string" && /^https:\/\/(?:[a-z0-9.-]*anilist\.co|covers\.openlibrary\.org)\//i.test(u) && u.length < 300) ? u : ""; }
 var coverJob = false;
 /* one request can carry several searches (aliases), so a whole shelf is a handful of calls */
 async function aniMany(names){
@@ -1832,6 +1834,21 @@ async function aniSearch(name){
   }
   throw { code:"rate_limited" };
 }
+/* Open Library: regular novels. Only the typed title is sent. */
+async function olSearch(q){
+  try{
+    var r = await fetch("https://openlibrary.org/search.json?limit=6&fields=key,title,subtitle,author_name,first_publish_year,cover_i&q=" + encodeURIComponent(q));
+    if(!r.ok) return [];
+    var j = await r.json();
+    return (j.docs || []).filter(function(d){ return d && d.title && /^\/works\/OL\d+W$/.test(d.key || "") && !/summary|review|study guide|analysis|workbook|trivia|companion|sparknotes|cliffs|collection|box ?set/i.test(d.title + " " + (d.subtitle || "")); }).map(function(d){
+      var au = (d.author_name || []).slice(0,2).join(", "), yr = d.first_publish_year || "";
+      return { ol:true, id:null, siteUrl:"https://openlibrary.org" + d.key, format:"NOVEL", status:"", volumes:null,
+        description:[au && "By " + au, yr && "First published " + yr].filter(Boolean).join(". ") + ".",
+        coverImage:{ large: d.cover_i ? "https://covers.openlibrary.org/b/id/" + (d.cover_i|0) + "-M.jpg" : "" },
+        title:{ english:d.title + (d.subtitle ? ": " + d.subtitle : ""), romaji:null }, synonyms:[], author:au };
+    });
+  }catch(e){ return []; }
+}
 async function aniById(id){
   try{
     var r = await fetch("https://graphql.anilist.co", { method:"POST", headers:{ "Content-Type":"application/json", "Accept":"application/json" }, body:JSON.stringify({ query:ANI_ID_QUERY, variables:{ id:id } }) });
@@ -1841,6 +1858,7 @@ async function aniById(id){
 async function lookupSeries(key, forced){
   var doc = S.series[key]; if(!doc) return "skip";
   var old = doc.info || {}, q = old.q || doc.name;
+  if(old.pinned && !forced){ old.at = new Date().toISOString(); doc.info = old; saveSeries(key); return "ok"; }
   var media;
   if(forced) media = [forced];
   else if(old.aid){ var pm = await aniById(old.aid); media = pm ? [pm] : await aniSearch(q); }
@@ -1851,7 +1869,7 @@ async function lookupSeries(key, forced){
     return "ok";
   }
   var info = { q:old.q||"", at:new Date().toISOString(), user:user, nf:!media.length };
-  if(forced) info.aid = forced.id; else if(old.aid && media.length && media[0].id === old.aid) info.aid = old.aid;
+  if(forced && forced.ol){ info.pinned = true; if(forced.author && !doc.au) doc.au = forced.author.slice(0,120); } else if(forced) info.aid = forced.id; else if(old.aid && media.length && media[0].id === old.aid) info.aid = old.aid;
   if(media.length){
     var best = media.slice().sort(function(a,b){ return scoreMedia(q,b) - scoreMedia(q,a); })[0], sc = scoreMedia(q,best);
     var nmList = [best.title && best.title.english, best.title && best.title.romaji].concat(best.synonyms || []).filter(Boolean);
@@ -1860,12 +1878,12 @@ async function lookupSeries(key, forced){
     info.matched = cap(pick,120);
     info.orig = posInt(best.volumes) || old.orig || null; info.en = old.en || null;
     info.count = info.en || info.orig || null;
-    info.status = user.status ? old.status : (ANI_STATUS[best.status] || "");
+    info.status = (user.status || best.ol) ? old.status : (ANI_STATUS[best.status] || "");
     info.desc = user.desc ? old.desc : cap(tidyDesc(best.description),400);
     info.cover = safeCover(best.coverImage && best.coverImage.large) || old.cover || "";
     info.upcoming = old.upcoming || "";
     info.conf = (forced || info.aid) ? "high" : sc >= 0.85 ? "high" : sc >= 0.6 ? "medium" : "low";
-    info.sources = (typeof best.siteUrl === "string" && best.siteUrl.indexOf("https://") === 0) ? [{ title:"AniList", url:best.siteUrl }] : [];
+    info.sources = (typeof best.siteUrl === "string" && best.siteUrl.indexOf("https://") === 0) ? [{ title:best.ol ? "Open Library" : "AniList", url:best.siteUrl }] : [];
     (old.sources || []).forEach(function(s){ if(info.sources.length < 4 && s && s.url && s.title !== "AniList" && !info.sources.some(function(x){ return x.url === s.url; })) info.sources.push(s); });
   }else{
     info.status = user.status ? old.status : ""; info.desc = user.desc ? old.desc : "";
