@@ -1,0 +1,7 @@
+# personal library data must never be committed to this public repo
+*.csv
+series_info.json
+manga-shelf-backup-*.json
+data.json
+covers/
+.DS_Store

@@ -1,0 +1,1659 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Manga shelf tracker</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:wght@600;700&family=IBM+Plex+Sans:wght@400;500;600&display=swap" rel="stylesheet">
+<style>
+/* Layout idea: a stack of series cards, each a shelf of numbered volume spines. Summary first, then filters, then shelves. */
+:root{
+  --bg:#f2f3f7; --surface:#ffffff; --ink:#151826; --muted:#5d6377; --line:#dcdfe8;
+  --read:#2f3d9e; --read-ink:#ffffff;
+  --own:#0f7f70; --own-bg:#dcf2ee;
+  --want:#a35600;
+  --danger:#b3261e;
+  --font-display:"Bricolage Grotesque","Helvetica Neue",Arial,sans-serif;
+  --font-body:"IBM Plex Sans","Helvetica Neue",Arial,sans-serif;
+  color-scheme:light;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#12141c; --surface:#1b1e29; --ink:#eceef6; --muted:#9aa1b8; --line:#2d3144;
+    --read:#8a9aff; --read-ink:#10131f;
+    --own:#4fd1bd; --own-bg:#15312d;
+    --want:#f0a24a; --danger:#ff8a80;
+    color-scheme:dark;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#12141c; --surface:#1b1e29; --ink:#eceef6; --muted:#9aa1b8; --line:#2d3144;
+  --read:#8a9aff; --read-ink:#10131f;
+  --own:#4fd1bd; --own-bg:#15312d;
+  --want:#f0a24a; --danger:#ff8a80;
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{background:var(--bg);color:var(--ink);font:15px/1.5 var(--font-body);-webkit-text-size-adjust:100%}
+.wrap{max-width:980px;margin:0 auto;padding:24px 16px 80px;display:flex;flex-direction:column;gap:20px}
+h1,h2,h3{font-family:var(--font-display);text-wrap:balance;margin:0;line-height:1.15}
+h1{font-size:30px;letter-spacing:-.01em}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--read);outline-offset:2px}
+.top{display:flex;gap:16px;align-items:flex-end;justify-content:space-between;flex-wrap:wrap}
+.top p{margin:4px 0 0;color:var(--muted);font-size:14px}
+.btn{display:inline-flex;align-items:center;gap:8px;padding:9px 14px;border-radius:8px;border:1px solid var(--line);background:var(--surface);font-weight:500}
+.btn:hover{border-color:var(--read)}
+.btn.primary{background:var(--read);color:var(--read-ink);border-color:var(--read)}
+.btn.small{padding:5px 10px;font-size:13px}
+.btn.danger{color:var(--danger)}
+.btn[hidden],.delconf[hidden]{display:none}
+.delconf{display:inline-flex;align-items:center;gap:8px;flex-wrap:wrap;font-size:13px}
+.stats{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px}
+.stat{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px}
+.stat b{display:block;font:700 26px/1.1 var(--font-display);font-variant-numeric:tabular-nums}
+.stat span{color:var(--muted);font-size:13px}
+.seg{display:flex;gap:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--surface);align-self:flex-start}
+.seg-btn{border:0;background:transparent;padding:9px 18px;font:600 15px var(--font-display);display:flex;flex-direction:column;align-items:flex-start;gap:0;min-width:130px}
+.seg-btn small{font:400 12px var(--font-body);opacity:.75}
+.seg-btn[aria-pressed="true"]{background:var(--read);color:var(--read-ink)}
+.bar{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+#main{display:flex;flex-direction:column;gap:16px}
+.sortsel{padding:7px 10px;border-radius:8px;border:1px solid var(--line);background:var(--surface)}
+.tabs{display:flex;gap:6px;flex-wrap:wrap}
+.tab{padding:6px 12px;border-radius:999px;border:1px solid var(--line);background:var(--surface);font-size:14px}
+.tab[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.tab small{opacity:.7;margin-left:4px;font-variant-numeric:tabular-nums}
+.search{flex:1;min-width:160px;padding:8px 12px;border-radius:8px;border:1px solid var(--line);background:var(--surface)}
+.legend{display:flex;gap:14px;flex-wrap:wrap;font-size:13px;color:var(--muted);align-items:center}
+.legend span{display:inline-flex;align-items:center;gap:6px}
+.card{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:16px;display:flex;flex-direction:column;gap:12px}
+.card-head{display:flex;justify-content:space-between;gap:12px;align-items:baseline;flex-wrap:wrap}
+.card h3{font-size:19px}
+.counts{color:var(--muted);font-size:13px;font-variant-numeric:tabular-nums}
+.prog{height:6px;border-radius:3px;background:var(--line);overflow:hidden}
+.prog i{display:block;height:100%;background:var(--read)}
+.next{display:flex;gap:6px 20px;flex-wrap:wrap;font-size:14px}
+.next b{font-weight:600}
+.next .buy b{color:var(--want)}
+.next .read b{color:var(--own)}
+.shelf{display:flex;flex-wrap:wrap;gap:6px}
+.vol{width:44px;height:62px;border-radius:3px 7px 7px 3px;border:1.5px dashed var(--line);background:transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:0;color:var(--muted);font-variant-numeric:tabular-nums;position:relative}
+.vol .n{font-weight:600;font-size:14px;line-height:1}
+.vol .g{font-size:11px;line-height:1;height:11px}
+.vol:hover{border-color:var(--read)}
+.vol.read{background:var(--read);color:var(--read-ink);border:1.5px solid var(--read)}
+.vol.reading{background:linear-gradient(90deg,var(--read) 50%,transparent 50%);color:var(--ink);border:1.5px solid var(--read)}
+.vol.reading .n{background:var(--surface);border-radius:3px;padding:0 3px}
+.vol.owned{background:var(--own-bg);color:var(--own);border:1.5px solid var(--own)}
+.vol.want{border:1.5px dashed var(--want);color:var(--want)}
+.vol.extra{opacity:.55}
+.vol.readnoown::after{content:"";position:absolute;left:4px;right:4px;bottom:3px;border-bottom:2px dotted currentColor;opacity:.7}
+.vol.hascover{justify-content:space-between;padding:2px;color:#fff}
+.vol.hascover .n{background:rgba(0,0,0,.7);color:#fff;border-radius:3px;padding:1px 4px;font-size:12px;align-self:flex-start}
+.vol.hascover .g{background:rgba(0,0,0,.7);color:#fff;border-radius:3px;padding:0 3px;align-self:flex-end;height:auto;min-height:13px}
+.vol.hascover .g:empty{display:none}
+.vol.hascover.none,.vol.hascover.want,.vol.hascover.extra{filter:grayscale(1);opacity:.5}
+.vol.hascover.owned{border:2px solid var(--own)}
+.vol.hascover.read,.vol.hascover.reading{border:2px solid var(--read)}
+.vol.hascover.readnoown::after{display:none}
+.info{display:flex;flex-direction:column;gap:6px}
+.pills{display:flex;gap:6px;flex-wrap:wrap}
+.pill{font-size:12px;padding:2px 9px;border-radius:999px;border:1px solid var(--line);color:var(--muted);font-variant-numeric:tabular-nums}
+.info-desc{margin:0;font-size:14px;max-width:70ch}
+.info-line{margin:0;font-size:13px;color:var(--ink)}
+.info-line.muted,.muted{color:var(--muted)}
+.info a{color:var(--read)}
+details.fix{padding:8px 12px;border-radius:8px;background:var(--bg)}
+details.fix summary{font-weight:500;font-size:13px}
+details.fix textarea{width:100%;min-height:70px;padding:6px 8px;border-radius:6px;border:1px solid var(--line);background:var(--surface)}
+details.fix select{padding:5px 8px;border-radius:6px;border:1px solid var(--line);background:var(--surface)}
+#volMenu{position:absolute;z-index:50;width:220px;background:var(--surface);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.2);padding:10px;display:flex;flex-direction:column;gap:8px}
+#volMenu .mh{font-weight:600;font-size:13px;overflow-wrap:anywhere}
+#volMenu .mg{display:flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+#volMenu .mg button{flex:1;border:0;background:transparent;padding:8px 4px;font-size:13px}
+#volMenu .mg button+button{border-left:1px solid var(--line)}
+#volMenu .mg button[aria-pressed="true"]{background:var(--read);color:var(--read-ink)}
+#volMenu .mo{border:1px solid var(--line);background:transparent;border-radius:8px;padding:8px;font-size:13px;text-align:left}
+#volMenu .mo[aria-pressed="true"]{background:var(--own-bg);border-color:var(--own);color:var(--own);font-weight:600}
+.card-head{margin:0}
+.card-toggle{all:unset;box-sizing:border-box;width:100%;display:flex;align-items:baseline;gap:10px;flex-wrap:wrap;cursor:pointer;border-radius:6px}
+.card-toggle:focus-visible{outline:2px solid var(--read);outline-offset:3px}
+.card-toggle .chev{display:inline-block;width:14px;color:var(--muted);transition:transform .15s}
+.card-toggle[aria-expanded="true"] .chev{transform:rotate(90deg)}
+.card-toggle .nm{font:700 19px/1.15 var(--font-display)}
+.card-toggle .counts{margin-left:auto}
+.card-body{display:flex;flex-direction:column;gap:12px}
+.card-body[hidden]{display:none}
+.shelf.compact{gap:4px}
+.shelf.compact .vol{width:30px;height:38px;border-radius:3px 5px 5px 3px}
+.shelf.compact .vol .n{font-size:12px}
+.shelf.compact .vol .g{font-size:10px;height:10px}
+.shelf.compact .vol.hascover{background-image:none !important;filter:none !important;opacity:1 !important;justify-content:center;padding:0;gap:1px}
+.shelf.compact .vol.hascover .n,.shelf.compact .vol.hascover .g{background:none;padding:0;color:inherit;align-self:auto;min-height:0}
+.shelf.compact .vol.hascover.none,.shelf.compact .vol.hascover.extra{color:var(--muted);border:1.5px dashed var(--line)}
+.shelf.compact .vol.hascover.want{color:var(--want);border:1.5px dashed var(--want)}
+.shelf.compact .vol.hascover.owned{color:var(--own);background-color:var(--own-bg)}
+.shelf.compact .vol.hascover.read{color:var(--read-ink);background-color:var(--read)}
+.shelf.compact .vol.hascover.reading{color:var(--ink);background-image:linear-gradient(90deg,var(--read) 50%,transparent 50%) !important}
+.vol .gr{display:none}
+.shelf:not(.compact) .vol .gr{display:inline}
+.shelf:not(.compact) .vol .gc{display:none}
+.vol .g{white-space:nowrap}
+.vol.hascover .gr,.vol .gr{font-size:10px}
+.stars{background:linear-gradient(90deg,var(--want) var(--p),var(--line) var(--p));-webkit-background-clip:text;background-clip:text;color:transparent;font-size:17px;letter-spacing:1px;line-height:1}
+#volMenu .mr{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--muted)}
+.lastr{display:inline-flex;align-items:baseline;gap:4px;font-weight:600;font-size:14px;font-variant-numeric:tabular-nums}
+.lastr .star{color:var(--want)}
+.lastr small{font-weight:400;color:var(--muted);font-size:12px}
+.vtog{display:inline-flex;border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.vtog button{border:0;background:var(--surface);padding:6px 11px;font-size:13px}
+.vtog button+button{border-left:1px solid var(--line)}
+.vtog button[aria-pressed="true"]{background:var(--ink);color:var(--bg)}
+.card[data-level="titles"] .prog,.card[data-level="titles"] .next,.card[data-level="titles"] .shelf,.card[data-level="titles"] .card-body,.card[data-level="titles"] .ownpart{display:none}
+.card[data-level="titles"]{padding:11px 16px;gap:0}
+.bulk{display:flex;gap:8px;flex-wrap:wrap;align-items:center;font-size:14px}
+.bulk input{width:70px;padding:5px 8px;border-radius:6px;border:1px solid var(--line);background:var(--bg)}
+.bulk select{padding:5px 8px;border-radius:6px;border:1px solid var(--line);background:var(--surface)}
+.shop{border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:16px;display:flex;flex-direction:column;gap:6px}
+.shop[hidden]{display:none}
+.shop-head{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;margin-bottom:6px}
+.shop-head h2{font-size:21px}
+.shop-sec{display:flex;flex-direction:column;gap:2px;margin-top:10px}
+.shop-sec+.shop-sec{margin-top:22px}
+.shop .shop-sec-title{font-size:17px;margin:0 0 4px;color:var(--ink);padding-bottom:6px;border-bottom:2px solid var(--ink)}
+.shop h4{font-size:12px;margin:10px 0 0;color:var(--muted);font-weight:600;letter-spacing:.04em;text-transform:uppercase}
+.shop h3{font-size:14px;margin:10px 0 2px;color:var(--muted);text-transform:none}
+.shop-row{display:flex;gap:12px;align-items:center;padding:7px 0;border-top:1px solid var(--line);flex-wrap:wrap}
+.shop-name{font-weight:600;flex:1 1 200px;min-width:0;overflow-wrap:anywhere}
+.shop-vols{flex:2 1 200px;color:var(--ink);font-variant-numeric:tabular-nums}
+.shop-opt{font-size:13px;color:var(--muted);display:flex;gap:6px;align-items:center}
+.shop-pick{flex:1 0 100%;border:0;background:transparent;padding:0}
+.shop-pick summary{font-weight:500;font-size:13px;color:var(--read);cursor:pointer;display:inline-block}
+.shop-pick[open] summary{margin-bottom:6px}
+.pick-list{display:flex;flex-wrap:wrap;gap:6px;padding-bottom:4px}
+.pickbtn{font-variant-numeric:tabular-nums}
+.shop-item{border-top:1px solid var(--line)}
+.shop-item .shop-row{border-top:0}
+.shop-toggle{all:unset;box-sizing:border-box;flex:1 1 200px;min-width:0;font-weight:600;cursor:pointer;display:flex;gap:8px;align-items:baseline;border-radius:6px;overflow-wrap:anywhere}
+.shop-toggle:focus-visible{outline:2px solid var(--read);outline-offset:2px}
+.shop-toggle .chev{display:inline-block;width:12px;color:var(--muted);transition:transform .15s;flex:none}
+.shop-toggle[aria-expanded="true"] .chev{transform:rotate(90deg)}
+.shop-item .shop-name{padding-left:20px;box-sizing:border-box}
+.shop-item .shop-row{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.4fr) 96px;gap:4px 12px;align-items:center}
+.shop-item .shop-row>.btn{width:96px;justify-self:end}
+.shop-item .shop-name,.shop-item .shop-toggle{flex:none;width:auto}
+@media (max-width:600px){
+  .shop-item .shop-row{grid-template-columns:minmax(0,1fr) 96px}
+  .shop-item .shop-row>.btn{grid-column:2;grid-row:1}
+  .shop-item .shop-vols{grid-column:1 / -1;grid-row:2;padding-left:20px}
+}
+.shop-vol-list{list-style:none;margin:0 0 8px 20px;padding:0;border-left:2px solid var(--line)}
+.shop-vol-list[hidden]{display:none}
+.shop-vol-list li{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:6px 0 6px 14px;font-variant-numeric:tabular-nums}
+.shop-vol-list li+li{border-top:1px solid var(--line)}
+.shop-text{width:100%;min-height:120px;padding:8px;border-radius:6px;border:1px solid var(--line);background:var(--bg);font:13px/1.5 ui-monospace,Menlo,monospace}
+.head-row{display:flex;align-items:center;gap:6px}
+.head-row .card-head{flex:1;min-width:0}
+.pin{border:0;background:transparent;color:var(--muted);padding:6px;border-radius:6px;display:inline-flex}
+.pin:hover{color:var(--ink)}
+.pin[aria-pressed="true"]{color:var(--want)}
+.card.fav{box-shadow:inset 4px 0 0 var(--read)}
+.favmark{color:var(--want)}
+/* featured series: tinted card, hanging ribbon */
+.card.fav{position:relative;border-color:var(--read);background:var(--surface);background:color-mix(in srgb, var(--read) 6%, var(--surface));box-shadow:0 8px 18px -14px var(--read)}
+.card.fav .head-row{padding-right:46px}
+.card.fav .pin{position:absolute;top:-1px;right:20px;width:28px;height:40px;padding:8px 0 0;border-radius:0;background:var(--read);color:var(--read-ink);clip-path:polygon(0 0,100% 0,100% 100%,50% 80%,0 100%);display:flex;align-items:flex-start;justify-content:center}
+.card.fav .pin svg{display:none}
+.card.fav .pin::after{content:"\25C6";font-size:12px;line-height:1.4}
+.card.fav .pin:hover{color:var(--read-ink);filter:brightness(1.12)}
+.card.fav .pin:focus-visible{outline-offset:-4px;outline-color:var(--read-ink)}
+.card.fav .card-toggle .nm{color:var(--read)}
+.card[data-level="titles"].fav .pin{height:30px;padding-top:5px}
+.card[data-level="titles"].fav .head-row{padding-right:40px}
+.card-foot{display:flex;gap:10px;flex-wrap:wrap;align-items:center;font-size:13px;color:var(--muted)}
+.card-foot input{width:64px;padding:4px 8px;border-radius:6px;border:1px solid var(--line);background:var(--bg)}
+.spacer{flex:1}
+.empty,.drop{background:var(--surface);border:2px dashed var(--line);border-radius:12px;padding:28px 20px;text-align:center;display:flex;flex-direction:column;gap:10px;align-items:center}
+.empty ol{text-align:left;margin:0;padding-left:20px;max-width:520px;color:var(--muted)}
+body.dragging .drop,body.dragging .empty{border-color:var(--read);background:var(--own-bg)}
+details{background:var(--surface);border:1px solid var(--line);border-radius:12px;padding:12px 16px}
+summary{cursor:pointer;font-weight:600}
+details[open] summary{margin-bottom:10px}
+.row{display:flex;gap:8px;flex-wrap:wrap;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+.row .t{flex:1 1 240px;min-width:0;overflow-wrap:anywhere}
+.row .t small{display:block;color:var(--muted)}
+.row input{padding:5px 8px;border-radius:6px;border:1px solid var(--line);background:var(--bg)}
+.row input.ser{width:170px}
+.row input.vn{width:60px}
+.msg{padding:10px 14px;border-radius:8px;background:var(--own-bg);color:var(--ink);border:1px solid var(--own);font-size:14px}
+.msg.warn{background:transparent;border-color:var(--want)}
+.status{font-size:13px;color:var(--muted);min-height:20px}
+.hint{color:var(--muted);font-size:14px;margin:0 0 8px}
+@media (max-width:640px){
+  .stats{grid-template-columns:repeat(2,minmax(0,1fr))}
+  h1{font-size:26px}
+}
+@media (prefers-reduced-motion:no-preference){
+  .vol,.btn,.tab{transition:border-color .15s,background-color .15s}
+}
+
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header class="top">
+    <div>
+      <h1>Manga shelf tracker</h1>
+      <p id="sub">Loading your shelf…</p>
+    </div>
+    <div class="bar">
+      <button type="button" class="btn" id="shopBtn" data-shop="1" aria-pressed="false">Shopping list</button>
+      <label class="btn primary" for="file">Import StoryGraph export</label>
+      <input id="file" type="file" accept=".csv,text/csv" hidden>
+      <label class="btn" for="infoFile">Import series info</label>
+      <input id="infoFile" type="file" accept=".json,application/json" hidden>
+    </div>
+  </header>
+
+  <div class="seg" id="kinds" role="group" aria-label="Library"></div>
+  <div id="notice"></div>
+  <section class="stats" id="stats" aria-label="Summary"></section>
+  <div id="lookupBar"></div>
+  <section id="shop" class="shop" hidden aria-label="Shopping list"></section>
+
+  <div id="main"></div>
+  <section id="standalone" hidden aria-label="Standalone novels"></section>
+
+  <details id="unmatchedBox" hidden>
+    <summary id="unmatchedSum">Manga volumes to place</summary>
+    <p class="hint">You sent these over from Novels because they're really manga. Pick a series and volume to add one, or dismiss it. Your choice is remembered on the next import.</p>
+    <input class="search" id="unSearch" type="search" placeholder="Filter these books" aria-label="Filter unplaced books">
+    <div id="unList"></div>
+  </details>
+
+  <details>
+    <summary>Add a series by hand</summary>
+    <div class="row" style="border-top:0">
+      <input id="addName" class="ser" style="width:240px" placeholder="Series name" aria-label="Series name">
+      <input id="addTotal" class="vn" type="number" min="1" placeholder="Total" aria-label="Total volumes">
+      <button class="btn small" id="addBtn" type="button">Add series</button>
+    </div>
+  </details>
+
+  <details id="hiddenBox" hidden>
+    <summary id="hiddenSum">Hidden series</summary>
+    <div id="hiddenList"></div>
+  </details>
+
+  <details>
+    <summary>Series info: status, volume counts, descriptions</summary>
+    <p class="hint">After an import, new series are looked up on AniList automatically. If any are missing, press Look up now in the banner, or Look up again inside a series. Only the series names are sent, and nothing uses Claude.</p>
+    <ol class="hint" style="padding-left:20px">
+      <li>Optional, from a computer: <code>python3 lookup_series.py your-export.csv</code> does the same lookup and writes <code>series_info.json</code>.</li>
+      <li>Press Import series info and choose that file.</li>
+    </ol>
+    <p class="hint">AniList has the original volume count and status, but not English release counts or dates. Correct anything under Fix info on a card.</p>
+    <div class="row" style="border-top:0"><button type="button" class="btn small" data-lookupevery="1">Look up every series again</button><span class="muted" style="font-size:12px">Refreshes status, descriptions and titles. Anything you fixed by hand is kept. Takes about a second per series.</span></div>
+    <div class="row" style="border-top:0"><button type="button" class="btn small" id="barToggle" data-togglebar="1">Hide the \u201cno info yet\u201d banner</button></div>
+  </details>
+
+  <details id="connSec" hidden>
+    <summary>GitHub connection</summary>
+    <p class="hint">Your shelf is saved as <code>data.json</code> in your private GitHub repo <code id="connRepo"></code>. Every change is a commit there, so GitHub keeps the full history. This device holds a token that can only reach that repo.</p>
+    <div class="row" style="border-top:0"><button type="button" class="btn small" data-signout="1">Disconnect this device</button></div>
+  </details>
+
+  <details>
+    <summary>Export owned books to StoryGraph</summary>
+    <p class="hint">Makes a CSV of the volumes you own and haven't read, in the format StoryGraph's own bulk importer accepts, with each row marked as owned and put on your to-read shelf. Books you've read, are reading or gave up on are left out, because StoryGraph already has them.</p>
+    <label style="display:flex;gap:8px;align-items:center;font-size:14px"><input type="checkbox" id="expNoIsbn"> Also include volumes that have no ISBN (matched by title only, so StoryGraph may pick the wrong edition)</label>
+    <div class="status" id="expInfo"></div>
+    <div class="row" style="border-top:0">
+      <button type="button" class="btn small" data-exp="download">Download CSV</button>
+      <button type="button" class="btn small" data-exp="copy">Copy CSV</button>
+    </div>
+    <textarea id="expText" class="shop-text" readonly hidden aria-label="Export CSV text"></textarea>
+    <div class="status" id="expMsg" role="status"></div>
+    <p class="hint">To import: on StoryGraph go to Manage Account, then the Goodreads import, and upload the file. I haven't been able to check how StoryGraph treats a book that's already in your library, so try it with the first few rows before importing everything.</p>
+  </details>
+
+  <details>
+    <summary>Back up and restore</summary>
+    <p class="hint">Read status and ratings come back from a new StoryGraph import. These exist only in the tracker, so back them up: owned flags, totals, moves between Manga, Novels and Comics, hidden series, series info and matches you made.</p>
+    <div class="row" style="border-top:0">
+      <button type="button" class="btn small" data-backup="download">Download backup</button>
+      <button type="button" class="btn small" data-backup="copy">Copy backup</button>
+      <label class="btn small" for="restoreFile">Restore from file</label>
+      <input id="restoreFile" type="file" accept=".json,application/json" hidden>
+    </div>
+    <div class="row" style="border-top:0">
+      <textarea id="restoreText" aria-label="Paste a backup to restore" placeholder="Or paste a copied backup here" style="flex:1 1 280px;min-height:60px;padding:6px 8px;border-radius:6px;border:1px solid var(--line);background:var(--bg)"></textarea>
+      <button type="button" class="btn small" data-restoretext="1">Restore from pasted text</button>
+    </div>
+    <div class="status" id="backupMsg" role="status"></div>
+  </details>
+
+  <details>
+    <summary>How to get your StoryGraph export</summary>
+    <ol class="hint" style="padding-left:20px">
+      <li>On StoryGraph, open your profile menu, then Manage Account.</li>
+      <li>Choose Export StoryGraph Library and download the CSV.</li>
+      <li>Drop it onto this page, or press Import. Do it again whenever you've logged new reads.</li>
+    </ol>
+    <p class="hint">Read status and dates come from StoryGraph each time. Owned flags, totals and anything you set by hand stay as you left them.</p>
+  </details>
+
+  <div class="status" id="status" role="status" aria-live="polite"></div>
+</div>
+<datalist id="serList"></datalist>
+
+<script>
+(function(){
+"use strict";
+
+/* ---------- state ---------- */
+var S = { series:{}, meta:{ unmatched:[], dismissed:[], aliases:{}, lastImport:"", lastCount:0 } };
+var store = null;
+
+
+function dname(d){ return d.title || d.name; }
+function applyTitle(doc, info){ if(!doc.titleUser && info && info.conf !== "low" && info.matched && info.matched !== doc.name) doc.title = info.matched; }
+function effTotal(doc){
+  var i = doc.info, c = (i && i.count && i.conf !== "low") ? i.count : null;
+  if(doc.totalPin && doc.total) return doc.total;
+  return c || doc.total || (i && i.count) || null;
+}
+
+var lookup = { running:false, current:"" };
+var STATUS = { ongoing:"Ongoing", finished:"Finished", hiatus:"On hiatus", announced:"Announced", unknown:"Status unknown" };
+var ui = { filter:"started", q:"", kind:"manga", open:{}, view:"compact", shop:false, shopNext:false, shopOpen:{} };
+function kindOf(doc){ return doc.kind === "novel" ? "novel" : doc.kind === "comic" ? "comic" : "manga"; }
+var KIND_NAME = { manga:"Manga", novel:"Novels", comic:"Comics" };
+function visibleKeys(){ return Object.keys(S.series).filter(function(k){ return !S.series[k].hidden && kindOf(S.series[k]) === ui.kind; }); }
+function guessKind(title, tags, via){
+  if(/\(novel\)|light novel/i.test(title)) return "novel";
+  if(/manga|manhwa|manhua|webtoon/i.test(tags||"")) return "manga";
+  if(/graphic novel|comic/i.test(tags||"")) return "comic";
+  if(/light novel|novel|fiction/i.test(tags||"")) return "novel";
+  if(/\bvol(?:ume)?s?\b\.?\s*\d/i.test(title)) return "manga";
+  return "novel";
+}
+
+/* ---------- helpers ---------- */
+function esc(s){ return String(s).replace(/[&<>"']/g,function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]; }); }
+function slug(s){ return String(s).toLowerCase().normalize("NFKD").replace(/[̀-ͯ]/g,"").replace(/&/g," and ").replace(/[^a-z0-9]+/g,"-").replace(/^-+|-+$/g,"").slice(0,60) || "untitled"; }
+function normT(s){ return String(s).toLowerCase().replace(/\s+/g," ").trim(); }
+function num(k){ return parseFloat(k); }
+function setStatus(t){ document.getElementById("status").textContent = t; }
+
+/* ---------- storage ---------- */
+/* GitHub-backed storage: the whole shelf is one data.json in your private data repo. */
+function showSetup(err){
+  var n = document.getElementById("notice");
+  n.innerHTML = '<div class="msg warn" role="region" aria-label="Connect to GitHub"><strong>Connect this device to your GitHub data repo</strong>'
+   + '<p class="hint" style="margin:6px 0">Your shelf is saved as data.json in a private GitHub repo that only you can open, not in this page or on any other server. Create a fine-grained personal access token at github.com/settings/personal-access-tokens, limited to that one repo, with Contents set to Read and write. Paste it below. It stays in this browser only.</p>'
+   + (err ? '<p role="alert" style="color:#b3261e;margin:6px 0">' + esc(err) + '</p>' : '')
+   + '<div class="row" style="border-top:0;gap:8px;flex-wrap:wrap"><input id="ghRepoIn" class="ser" style="width:260px" value="' + esc(ghRepo()) + '" placeholder="owner/repo-name" aria-label="Data repo, owner/name" autocomplete="off">'
+   + '<input id="ghTokenIn" class="ser" style="width:280px" type="password" placeholder="Paste token" aria-label="GitHub token" autocomplete="off">'
+   + '<button type="button" class="btn small" data-setup="1">Connect</button></div></div>';
+}
+async function doSetup(){
+  var repo = document.getElementById("ghRepoIn").value.trim(), tok = document.getElementById("ghTokenIn").value.trim();
+  if(!/^[\w.-]+\/[\w.-]+$/.test(repo)){ showSetup("Enter the repo as owner/name."); return; }
+  if(!tok){ showSetup("Paste the token first."); return; }
+  setStatus("Checking\u2026");
+  try{
+    var r = await ghFetch(repo, tok, "");
+    if(!r.ok){ setStatus(""); showSetup(r.status === 404 || r.status === 401 || r.status === 403 ? "GitHub can't open " + repo + " with that token. Check the repo name and that the token is allowed to use it." : "GitHub said " + r.status + "."); return; }
+    var info = await r.json();
+    if(info.permissions && info.permissions.push === false){ setStatus(""); showSetup("That token can read the repo but not write to it. Set Contents to Read and write."); return; }
+    if(info.private === false){ setStatus(""); showSetup(repo + " is a public repo, so your library would be visible to everyone. Use a private repo."); return; }
+    localStorage.setItem("ms-repo", repo); localStorage.setItem("ms-token", tok);
+    document.getElementById("notice").innerHTML = ""; boot();
+  }catch(e){ setStatus(""); showSetup("Couldn't reach GitHub. Check your connection."); }
+}
+var GH_DEFAULT_REPO = "";
+function ghToken(){ try{ return localStorage.getItem("ms-token") || ""; }catch(e){ return ""; } }
+function ghRepo(){ try{ return localStorage.getItem("ms-repo") || GH_DEFAULT_REPO; }catch(e){ return GH_DEFAULT_REPO; } }
+function b64enc(s){ var b = new TextEncoder().encode(s), bin = ""; for(var i=0;i<b.length;i++) bin += String.fromCharCode(b[i]); return btoa(bin); }
+function b64dec(s){ var bin = atob(s.replace(/\s/g,"")), a = new Uint8Array(bin.length); for(var i=0;i<bin.length;i++) a[i] = bin.charCodeAt(i); return new TextDecoder().decode(a); }
+function ghFetch(repo, token, path, opt){
+  opt = opt || {};
+  opt.cache = "no-store";
+  opt.headers = Object.assign({ "Authorization":"Bearer " + token, "Accept":"application/vnd.github+json", "X-GitHub-Api-Version":"2022-11-28" }, opt.headers || {});
+  return fetch("https://api.github.com/repos/" + repo + path, opt);
+}
+function ghErr(r, what){
+  var e = new Error(what + " (GitHub said " + r.status + ")");
+  if(r.status === 401 || r.status === 403 || r.status === 404) e.code = "auth";
+  return e;
+}
+function githubStore(repo, token){
+  var all = {}, sha = null, dirty = {}, timer = null, running = false, failed = 0;
+  async function pull(){
+    var r = await ghFetch(repo, token, "/contents/data.json");
+    if(r.status === 404){
+      var rr = await ghFetch(repo, token, "");
+      if(!rr.ok) throw ghErr(rr, "Can't open the data repo " + repo);
+      sha = null; return {};
+    }
+    if(!r.ok) throw ghErr(r, "Couldn't read data.json");
+    var j = await r.json();
+    if(!j.content && j.sha){
+      var raw = await ghFetch(repo, token, "/contents/data.json", { headers:{ "Accept":"application/vnd.github.raw+json" } });
+      sha = j.sha; return JSON.parse(await raw.text() || "{}");
+    }
+    sha = j.sha; return JSON.parse(b64dec(j.content) || "{}");
+  }
+  function applyDirty(base, d){ Object.keys(d).forEach(function(id){ if(d[id] === null) delete base[id]; else base[id] = d[id]; }); return base; }
+  async function flush(){
+    var snap = dirty; dirty = {};
+    if(!Object.keys(snap).length) return;
+    try{
+      for(var attempt=0; attempt<3; attempt++){
+        var body = { message:"Update shelf " + new Date().toISOString().slice(0,16).replace("T"," "), content:b64enc(JSON.stringify(all)) };
+        if(sha) body.sha = sha;
+        var r = await ghFetch(repo, token, "/contents/data.json", { method:"PUT", body:JSON.stringify(body) });
+        if(r.ok){ sha = (await r.json()).content.sha; return; }
+        if(r.status === 409 || r.status === 422){ all = applyDirty(await pull(), snap); continue; }
+        throw ghErr(r, "Couldn't save");
+      }
+      throw new Error("Couldn't save: data.json keeps changing elsewhere");
+    }catch(e){
+      Object.keys(snap).forEach(function(id){ if(!(id in dirty)) dirty[id] = snap[id]; });
+      throw e;
+    }
+  }
+  async function run(){
+    if(running){ return; }
+    running = true;
+    try{
+      while(Object.keys(dirty).length){
+        setStatus("Saving to GitHub…");
+        try{ await flush(); failed = 0; }
+        catch(e){
+          failed++;
+          if(e && e.code === "auth"){ setStatus("Couldn't save: GitHub rejected the token. Disconnect this device and reconnect."); return; }
+          setStatus("Couldn't save to GitHub (" + (e && e.message ? e.message : "offline") + "). Your changes are kept and it will retry.");
+          timer = setTimeout(function(){ timer = null; run(); }, Math.min(30000, 4000 * failed));
+          return;
+        }
+      }
+      setStatus("Saved to GitHub");
+    }finally{ running = false; }
+  }
+  function schedule(){ if(timer) clearTimeout(timer); setStatus("Saving…"); timer = setTimeout(function(){ timer = null; run(); }, 900); }
+  window.addEventListener("beforeunload", function(ev){ if(Object.keys(dirty).length || running){ ev.preventDefault(); ev.returnValue = ""; } });
+  document.addEventListener("visibilitychange", function(){ if(document.visibilityState === "hidden" && Object.keys(dirty).length && !running){ if(timer){ clearTimeout(timer); timer = null; } run(); } });
+  return {
+    mode:"github", async:true,
+    load:async function(){ all = await pull(); return JSON.parse(JSON.stringify(all)); },
+    save:function(id,obj){ all[id] = JSON.parse(JSON.stringify(obj)); dirty[id] = all[id]; schedule(); return Promise.resolve(); },
+    del:function(id){ delete all[id]; dirty[id] = null; schedule(); return Promise.resolve(); }
+  };
+}
+var chain = Promise.resolve();
+function persist(fn){
+  if(!store){ setStatus("Not saved: your shelf hasn't loaded."); return Promise.resolve(); }
+  if(!store.async) setStatus("Saving…");
+  chain = chain.then(fn).then(function(){ if(!store.async) setStatus("Saved"); }, function(){ setStatus("Couldn't save that change. Try again."); });
+  return chain;
+}
+function saveSeries(key){ var doc = S.series[key]; return persist(function(){ return store.save("s_"+key, doc); }); }
+function saveMeta(){ return persist(function(){ return store.save("meta", S.meta); }); }
+
+/* ---------- csv ---------- */
+function parseCSV(text){
+  if(text.charCodeAt(0) === 0xFEFF) text = text.slice(1);
+  var rows=[], row=[], f="", q=false;
+  for(var i=0;i<text.length;i++){
+    var c=text[i];
+    if(q){
+      if(c === '"'){ if(text[i+1] === '"'){ f+='"'; i++; } else q=false; }
+      else f+=c;
+    }else{
+      if(c === '"') q=true;
+      else if(c === ","){ row.push(f); f=""; }
+      else if(c === "\n" || c === "\r"){ if(c==="\r" && text[i+1]==="\n") i++; row.push(f); f=""; rows.push(row); row=[]; }
+      else f+=c;
+    }
+  }
+  if(f !== "" || row.length){ row.push(f); rows.push(row); }
+  return rows;
+}
+
+/* ---------- title -> series + volumes ---------- */
+function expand(a,b){
+  var x=parseFloat(a);
+  if(b!==undefined && b!==null && b!==""){
+    var y=parseInt(b,10), s=Math.floor(x);
+    if(y>=s && y-s<=40 && x===s){ var out=[]; for(var n=s;n<=y;n++) out.push(String(n)); return out; }
+  }
+  return [String(x)];
+}
+function cleanName(s){ return s.replace(/[\s,:;\-–—]+$/,"").replace(/^[\s,:;\-–—]+/,"").trim(); }
+function parseTitle(title){
+  var t = title.trim(), m;
+  m = t.match(/\(([^()]+?)[,\s]*(?:#|vol(?:ume)?s?\.?\s*|book\s*)(\d+(?:\.\d+)?)(?:\s*[-–]\s*(\d+))?\)\s*$/i);
+  if(m){ var n1=cleanName(m[1]); if(n1) return { name:n1, vols:expand(m[2],m[3]) }; }
+  m = t.match(/^(.*?)[\s,:\-–]*\b(?:vol(?:ume)?s?\.?|book)\s*(\d+(?:\.\d+)?)(?:\s*[-–&]\s*(\d+))?/i);
+  if(m){ var n2=cleanName(m[1]); if(n2) return { name:n2, vols:expand(m[2],m[3]) }; }
+  m = t.match(/^(.*?)\s*#(\d+(?:\.\d+)?)(?:\s*[-–]\s*(\d+))?/);
+  if(m){ var n3=cleanName(m[1]); if(n3) return { name:n3, vols:expand(m[2],m[3]) }; }
+  m = t.match(/^(.{2,}?)\s+(\d{1,3})$/);
+  if(m){ var n4=cleanName(m[1]); if(n4) return { name:n4, vols:[String(parseInt(m[2],10))] }; }
+  return null;
+}
+function mapStatus(s){
+  s = String(s||"").toLowerCase().trim();
+  if(s === "read") return "read";
+  if(s.indexOf("currently") === 0 || s === "paused") return "reading";
+  if(s.indexOf("did-not") === 0 || s === "dnf") return "dnf";
+  if(s === "to-read") return "toread";
+  return s ? "toread" : "";
+}
+function lastDate(a,b){
+  var all = ((a||"")+" "+(b||"")).match(/\d{4}\/\d{2}\/\d{2}/g);
+  return all ? all.sort().pop() : "";
+}
+
+/* ---------- import ---------- */
+function runImport(text){
+  var rows = parseCSV(text).filter(function(r){ return r.length > 1; });
+  if(rows.length < 2) return { error:"That file has no books in it." };
+  var head = rows[0].map(function(h){ return h.toLowerCase().trim(); });
+  var iTitle = head.indexOf("title");
+  if(iTitle < 0) return { error:"This doesn't look like a StoryGraph export: there is no Title column." };
+  var iStat = head.indexOf("read status"), iLast = head.indexOf("last date read"), iDates = head.indexOf("dates read");
+  var iTags = head.indexOf("tags"), iIsbn = head.indexOf("isbn/uid"), iRate = head.indexOf("star rating"), iAuth = head.indexOf("authors");
+  var iOwn = -1; head.forEach(function(h,i){ if(iOwn<0 && h.indexOf("owned")===0) iOwn=i; });
+
+  var dismissed = {}; S.meta.dismissed.forEach(function(d){ dismissed[d]=1; });
+  var newByKind = {};
+  var track = {}, newKeys = {};
+  var touched = {}, newSeries = 0, placed = 0, unmatched = [], skippedHidden = 0;
+
+  var hasVol = function(r){ return /vol(?:ume)?s?\b\.?\s*\d|#\d/i.test(r[iTitle]||"") ? 0 : 1; };
+  rows.slice(1).sort(function(a,b){ return hasVol(a)-hasVol(b); }).forEach(function(r){
+    var title = (r[iTitle]||"").trim(); if(!title) return;
+    var norm = normT(title);
+    if(dismissed[norm]) return;
+    var status = iStat>=0 ? mapStatus(r[iStat]) : "";
+    var owned = iOwn>=0 && /^(yes|true|1|owned)$/i.test((r[iOwn]||"").trim());
+    var rating = iRate>=0 ? parseFloat(r[iRate]) : NaN; if(!(rating > 0 && rating <= 5)) rating = 0;
+    var isbn = iIsbn>=0 ? (r[iIsbn]||"").replace(/[^0-9Xx]/g,"") : "";
+    if(!/^(\d{13}|\d{9}[\dXx])$/.test(isbn)) isbn = "";
+    var date = lastDate(iLast>=0?r[iLast]:"", iDates>=0?r[iDates]:"");
+    var target = null, al = S.meta.aliases[norm];
+    if(al){ target = { key:al.k, name:null, vols:[al.v] }; }
+    else{
+      var p = parseTitle(title);
+      if(p) target = { key:slug(p.name), name:p.name, vols:p.vols };
+    }
+    if(!target){ unmatched.push({ t:title, s:status, o:owned }); return; }
+    var doc = S.series[target.key];
+    if(doc && doc.hidden){ skippedHidden++; return; }
+    if(!doc){
+      if(!target.name) return;
+      doc = S.series[target.key] = { name:target.name, kind:guessKind(title, iTags>=0?r[iTags]:"", ""), total:null, vols:{}, hidden:false };
+      newKeys[target.key] = 1;
+      newSeries++; newByKind[doc.kind] = (newByKind[doc.kind]||0) + 1;
+    }
+    if(iAuth >= 0 && !doc.au){ var au = (r[iAuth]||'').trim(); if(au) doc.au = au.slice(0,120); }
+    target.vols.forEach(function(v){
+      var rec = doc.vols[v] || (doc.vols[v] = { s:"", o:false, d:"", m:false });
+      if(status === "read"){ rec.s = "read"; rec.m = false; if(date) rec.d = date; if(rating) rec.r = rating; }
+      else if(status && rec.s !== "read" && !rec.m){ rec.s = status; }
+      if(owned) rec.o = true;
+      if(isbn) rec.i = isbn;
+    });
+    var tr = track[target.key] || (track[target.key] = { widths:{}, singles:0, aligned:true });
+    if(target.vols.length > 1){
+      tr.widths[target.vols.length] = 1;
+      if((parseInt(target.vols[0],10) - 1) % target.vols.length !== 0) tr.aligned = false;
+    }else tr.singles++;
+    touched[target.key] = 1; placed++;
+  });
+
+  var order = { read:0, reading:1, dnf:2, toread:3, "":4 };
+  unmatched.sort(function(a,b){ return (order[a.s]||4)-(order[b.s]||4); });
+  var keep = unmatched.slice(0,400);
+  var prevK = {}; S.meta.unmatched.forEach(function(u){ if(u.k) prevK[normT(u.t)] = u.k; });
+  keep.forEach(function(u){ var k = prevK[normT(u.t)]; if(k) u.k = k; });
+  S.meta.unmatched = keep;
+  S.meta.lastImport = new Date().toISOString();
+  S.meta.lastCount = rows.length - 1;
+  var omni = [];
+  Object.keys(newKeys).forEach(function(k){
+    var tr = track[k], d = S.series[k]; if(!tr || !d || d.per !== undefined) return;
+    var ws = Object.keys(tr.widths);
+    if(ws.length === 1 && tr.singles === 0 && tr.aligned && parseInt(ws[0],10) > 1){ d.per = parseInt(ws[0],10); omni.push(d.name + " (" + d.per + " per book)"); }
+  });
+  return { omni:omni, touched:Object.keys(touched), newSeries:newSeries, newByKind:newByKind, placed:placed, unmatched:unmatched.length, total:rows.length-1, skippedHidden:skippedHidden };
+}
+async function handleFile(file){
+  if(!file) return;
+  if(!store){ showNotice("Your shelf hasn't loaded yet, so I can't import. Press Try again first.", true); return; }
+  var text;
+  try{ text = await file.text(); }catch(e){ showNotice("Couldn't read that file. Try exporting it again.", true); return; }
+  if(/^\s*\{/.test(text)){
+    var parsed = null; try{ parsed = JSON.parse(text); }catch(e){}
+    if(parsed && parsed.app === "manga-shelf-backup"){ prepareRestore(parsed); return; }
+    importInfo(text); return;
+  }
+  var res = runImport(text);
+  if(res.error){ showNotice(res.error, true); return; }
+  var tasks = res.touched.map(function(k){ return saveSeries(k); });
+  tasks.push(saveMeta());
+  render();
+  showNotice("Imported " + res.total + " books. " + res.placed + " volumes matched across " + res.touched.length + " series" +
+    (res.newSeries ? " (" + (res.newByKind.manga||0) + " new manga, " + (res.newByKind.novel||0) + " new novel, " + (res.newByKind.comic||0) + " new comic; check the sorting and use “Move to…” on any I got wrong)" : "") + ". " +
+    (res.unmatched ? res.unmatched + " had no volume number, so they are listed as standalone books on the Novels tab." : "") +
+    (res.omni.length ? " Set up as omnibus: " + res.omni.join(", ") + ". Change it under Volumes per book if that's wrong." : ""), false);
+  await Promise.all(tasks);
+  var need = res.touched.filter(function(k){ return !(S.series[k].info && S.series[k].info.at); });
+  if(need.length) runLookups(need);
+}
+function showNotice(t, warn){
+  var n = document.getElementById("notice");
+  n.innerHTML = '<div class="msg' + (warn?' warn':'') + '" role="status">' + esc(t) + "</div>";
+}
+
+/* ---------- derived ---------- */
+function ranges(list){
+  var out=[], i=0;
+  while(i<list.length){
+    var j=i; while(j+1<list.length && list[j+1]===list[j]+1) j++;
+    out.push(j>i ? list[i]+"–"+list[j] : String(list[i])); i=j+1;
+  }
+  return out;
+}
+function perOf(doc){ return doc && doc.per > 1 ? Math.floor(doc.per) : 1; }
+/* an omnibus series can have a final book with a different number of volumes (needs a known total) */
+function finalOf(doc){
+  var p = perOf(doc), T = effTotal(doc), L = doc && doc.lastN > 0 ? Math.floor(doc.lastN) : 0;
+  if(p === 1 || !T || !L || L >= T) return null;
+  var nb = Math.max(1, Math.round((T - L) / p) + 1);
+  return { nb:nb, start:(nb - 1) * p + 1, end:T };
+}
+function unitOfVol(doc,n){
+  var p = perOf(doc), f = finalOf(doc), u = Math.ceil(n / p);
+  return (f && n >= f.start) ? f.nb : u;
+}
+function uLabel(doc,u){
+  var p = perOf(doc); if(p === 1) return String(u);
+  var n = num(u), f = finalOf(doc);
+  if(f && n === f.nb) return f.start + "\u2013" + f.end;
+  return ((n-1)*p+1) + "\u2013" + (n*p);
+}
+function membersOf(doc,u){
+  var p = perOf(doc); if(p === 1) return [String(u)];
+  var n = num(u), f = finalOf(doc), out = [], a = (n-1)*p+1, b = n*p;
+  if(f && n === f.nb){ a = f.start; b = f.end; }
+  for(var i=a; i<=b; i++) out.push(String(i)); return out;
+}
+function unitTotal(doc){
+  var t = effTotal(doc); if(!t) return null;
+  var f = finalOf(doc); return f ? f.nb : Math.ceil(t / perOf(doc));
+}
+function labelList(doc,nums){
+  return perOf(doc) > 1 ? nums.map(function(u){ return uLabel(doc,u); }).join(", ") : ranges(nums.filter(function(n){ return Number.isInteger(n); })).join(", ");
+}
+/* an omnibus series shows one tile per book (several volumes); everything else is one tile per volume */
+function unitView(doc){
+  var p = perOf(doc), T = effTotal(doc);
+  if(p === 1) return { vols:doc.vols, total:T };
+  var uv = {}, units = {};
+  Object.keys(doc.vols).forEach(function(k){ var u = unitOfVol(doc, num(k)); if(u >= 1) units[u] = 1; });
+  Object.keys(units).forEach(function(u){
+    var mem = membersOf(doc,u).map(function(k){ return doc.vols[k]; });
+    var have = mem.filter(Boolean);
+    var allRead = mem.every(function(v){ return v && v.s === "read"; });
+    var anyRead = have.some(function(v){ return v.s === "read" || v.s === "reading"; });
+    var anyWant = have.some(function(v){ return v.s === "toread"; });
+    var rs = have.filter(function(v){ return v.s === "read" && v.r; }).map(function(v){ return v.r; });
+    uv[u] = {
+      s: allRead ? "read" : anyRead ? "reading" : anyWant ? "toread" : "",
+      o: mem.every(function(v){ return v && v.o; }),
+      d: have.reduce(function(m,v){ return v.d && v.d > m ? v.d : m; }, ""),
+      r: rs.length ? rs.reduce(function(a,b){ return a + b; }, 0) / rs.length : 0,
+      i: (have.filter(function(v){ return v.i; })[0] || {}).i || "",
+      m: have.some(function(v){ return v.m; })
+    };
+  });
+  return { vols:uv, total:unitTotal(doc) };
+}
+function analyse(doc){
+  var uvw = unitView(doc), V = uvw.vols, T = uvw.total;
+  var keys = Object.keys(V);
+  var maxSeen = keys.reduce(function(m,k){ return Math.max(m,num(k)); }, 0);
+  var top = T ? Math.max(T, Math.floor(maxSeen)) : Math.floor(maxSeen);
+  var set = {}; for(var n=1;n<=top;n++) set[String(n)] = 1;
+  keys.forEach(function(k){ set[k]=1; });
+  var cells = Object.keys(set).sort(function(a,b){ return num(a)-num(b); });
+  var extra = null;
+  if(!T && cells.length){ extra = String(top+1); }
+  var read=0, owned=0, toRead=[], gaps=[], reading=[];
+  cells.forEach(function(k){
+    var v = V[k] || { s:"", o:false };
+    if(v.s === "read") read++;
+    if(v.o) owned++;
+    if(v.s === "reading") reading.push(num(k));
+    if(v.o && v.s !== "read") toRead.push(num(k));
+    if(!v.o && v.s !== "read") gaps.push(num(k));
+  });
+  var rated = cells.map(function(k){ var v=V[k]; return v && v.s==="read" && v.r ? v.r : 0; }).filter(Boolean);
+  var avg = rated.length ? rated.reduce(function(s,n){ return s+n; },0)/rated.length : 0;
+  var last = null;
+  cells.forEach(function(k){
+    var v = V[k]; if(!(v && v.s==="read" && v.r)) return;
+    var key2 = (v.d||"") + "|" + String(1000+num(k)).padStart(8,"0");
+    if(!last || key2 > last.key) last = { key:key2, vol:k, r:v.r };
+  });
+  var started = cells.some(function(k){ var v=V[k]; return v && (v.s==="read" || v.s==="reading"); });
+  var lastRead = cells.reduce(function(m,k){ var v=V[k]; return v && v.d && v.d>m ? v.d : m; }, "");
+  var done = !!T && read >= T;
+  return { floor:Math.floor(top), uv:V, cells:cells, extra:extra, read:read, owned:owned, toRead:toRead.sort(function(a,b){return a-b;}), reading:reading, gaps:gaps.sort(function(a,b){return a-b;}), started:started, avg:avg, last:last, lastRead:lastRead, done:done, count:T || cells.length };
+}
+function volState(v, isExtra){
+  if(isExtra) return "extra";
+  if(!v) return "none";
+  if(v.s === "read") return v.o ? "read" : "read readnoown";
+  if(v.s === "reading") return "reading";
+  if(v.o) return "owned";
+  if(v.s === "toread") return "want";
+  return "none";
+}
+var GLYPH = { read:"✓", "read readnoown":"✓", reading:"▸", owned:"●", want:"♡", none:"", extra:"?" };
+var LABEL = { read:"read, owned", "read readnoown":"read, not owned", reading:"reading", owned:"owned, not read yet", want:"on your to-read list, not owned", none:"not owned", extra:"next volume, if it exists" };
+
+/* ---------- render ---------- */
+function renderKinds(){
+  var el = document.getElementById("kinds");
+  el.innerHTML = [["manga","Manga"],["novel","Novels"],["comic","Comics"]].map(function(p){
+    var ks = Object.keys(S.series).filter(function(k){ var d=S.series[k]; return !d.hidden && kindOf(d)===p[0]; });
+    var st = ks.filter(function(k){ var a=analyse(S.series[k]); return a.started && !a.done; }).length;
+    return '<button type="button" class="seg-btn" data-kind="'+p[0]+'" aria-pressed="'+(ui.kind===p[0])+'">'+p[1]+'<small>'+st+' in progress</small></button>';
+  }).join("");
+}
+function render(){
+  var mainEl = document.getElementById("main"); mainEl.style.minHeight = mainEl.offsetHeight + "px";
+  renderKinds();
+  var keys = visibleKeys();
+  var data = keys.map(function(k){ return { k:k, d:S.series[k], a:analyse(S.series[k]) }; });
+
+  // summary
+  var startedList = data.filter(function(x){ return x.a.started; });
+  var toReadN = startedList.reduce(function(s,x){ return s + x.a.toRead.length; }, 0);
+  var buyN = startedList.reduce(function(s,x){ return s + (effTotal(x.d) ? x.a.gaps.length : 0); }, 0);
+  var doneN = data.filter(function(x){ return x.a.done; }).length;
+  document.getElementById("stats").innerHTML =
+    stat(startedList.length, "series started") + stat(toReadN, "owned, waiting to be read") + stat(buyN, "volumes still to buy") + stat(doneN, "series finished");
+
+  var sub = document.getElementById("sub");
+  sub.textContent = (S.meta.lastImport
+    ? "Last import " + new Date(S.meta.lastImport).toLocaleDateString(undefined,{day:"numeric",month:"short",year:"numeric"}) + " (" + S.meta.lastCount + " books in the file)."
+    : "Import your StoryGraph export to build your shelf.") + " Backup: " + (S.meta.lastBackup ? new Date(S.meta.lastBackup).toLocaleDateString(undefined,{day:"numeric",month:"short",year:"numeric"}) : "none yet") + ".";
+
+  // filters
+  var filters = [
+    ["fav","Featured", function(x){ return !!x.d.fav; }],
+    ["started","Started", function(x){ return x.a.started && !x.a.done; }],
+    ["read","To read next", function(x){ return x.a.started && !x.a.done && x.a.toRead.length>0; }],
+    ["buy","To buy", function(x){ return x.a.started && !x.a.done && effTotal(x.d) && x.a.gaps.length>0; }],
+    ["done","Finished", function(x){ return x.a.done; }],
+    ["all","All series", function(){ return true; }]
+  ];
+  var cur = filters.filter(function(f){ return f[0]===ui.filter; })[0] || filters[0];
+  var q = ui.q.trim().toLowerCase();
+  var shown = data.filter(cur[2]).filter(function(x){ return !q || (dname(x.d)+" "+x.d.name).toLowerCase().indexOf(q) >= 0; });
+  sortShown(shown);
+
+  var main = document.getElementById("main");
+  if(!Object.keys(S.series).length){
+    main.innerHTML = '<div class="empty"><h2>Your shelf is empty</h2><ol><li>On StoryGraph, go to Manage Account and choose Export StoryGraph Library.</li><li>Drop the CSV anywhere on this page, or press Import StoryGraph export.</li></ol><p class="hint" style="margin:0">Volumes are matched by the “Vol. 3” or “(Series, #3)” in each title.</p></div>';
+  }else{
+    var tabs = filters.map(function(f){
+      var n = data.filter(f[2]).length;
+      return '<button type="button" class="tab" data-filter="'+f[0]+'" aria-pressed="'+(f[0]===ui.filter)+'">'+esc(f[1])+'<small>'+n+'</small></button>';
+    }).join("");
+    var legend = '<div class="legend" aria-label="Key">'+
+      ["read","reading","owned","want","none"].map(function(s){ return '<span><span class="vol '+s+'" style="width:18px;height:24px;pointer-events:none"><span class="g" style="font-size:10px">'+GLYPH[s]+'</span></span>'+({read:"Read",reading:"Reading",owned:"Owned, unread",want:"Want",none:"Not owned"}[s])+'</span>'; }).join("")+
+      '<span>Tap a volume to set whether you have read it and whether you own it.</span></div>';
+    main.innerHTML =
+      '<div class="bar"><div class="tabs">'+tabs+'</div></div>'+
+      '<div class="bar"><input class="search" id="q" type="search" placeholder="Search series" aria-label="Search series" value="'+esc(ui.q)+'"><label class="muted" for="sortSel" style="font-size:13px">Sort by</label><select id="sortSel" class="sortsel">'+SORTS.map(function(s){ return '<option value="'+s[0]+'"'+((S.meta.sort||"recent")===s[0]?' selected':'')+'>'+s[1]+'</option>'; }).join("")+'</select><span class="muted" style="font-size:13px">View</span><span class="vtog" role="group" aria-label="View">'+[["titles","Titles"],["compact","Compact"],["full","Full"]].map(function(o){ return '<button type="button" data-view="'+o[0]+'" aria-pressed="'+(ui.view===o[0])+'">'+o[1]+'</button>'; }).join("")+'</span></div>'+
+      legend+
+      '<div id="cards" style="display:flex;flex-direction:column;gap:14px">'+
+      (shown.length ? shown.map(card).join("") : '<div class="drop"><p style="margin:0">Nothing here yet.</p></div>')+
+      '</div>';
+    document.getElementById("q").addEventListener("input", function(e){
+      ui.q = e.target.value;
+      renderCards();
+    });
+  }
+  renderSide(data);
+  renderLookupBar();
+  renderShop();
+  updateExpInfo();
+  requestAnimationFrame(function(){ requestAnimationFrame(function(){ mainEl.style.minHeight = ""; }); });
+}
+var SORTS = [["recent","Recently read"],["name","Name A\u2013Z"],["rating","Last rating, high to low"],["toread","Most owned and unread"],["tobuy","Most to buy"],["progress","Most complete"]];
+function sortShown(list){
+  var mode = S.meta.sort || "recent";
+  function recent(a,b){ if(a.a.lastRead !== b.a.lastRead) return a.a.lastRead < b.a.lastRead ? 1 : -1; return dname(a.d).localeCompare(dname(b.d)); }
+  var val = {
+    rating:function(x){ return x.a.last ? x.a.last.r : -1; },
+    toread:function(x){ return x.a.toRead.length; },
+    tobuy:function(x){ return effTotal(x.d) ? x.a.gaps.length : -1; },
+    progress:function(x){ return x.a.count ? x.a.read / x.a.count : 0; }
+  }[mode];
+  var base = mode === "name" ? function(a,b){ return dname(a.d).localeCompare(dname(b.d)); } :
+            val ? function(a,b){ var d = val(b) - val(a); return d || recent(a,b); } : recent;
+  list.sort(function(a,b){ var fa = a.d.fav ? 1 : 0, fb = b.d.fav ? 1 : 0; return fa !== fb ? fb - fa : base(a,b); });
+}
+function renderCards(){
+  // re-render only the list so the search box keeps focus
+  var keys = visibleKeys();
+  var f = ui.filter, q = ui.q.trim().toLowerCase();
+  var data = keys.map(function(k){ return { k:k, d:S.series[k], a:analyse(S.series[k]) }; });
+  var tests = {
+    fav:function(x){ return !!x.d.fav; },
+    started:function(x){ return x.a.started && !x.a.done; },
+    read:function(x){ return x.a.started && !x.a.done && x.a.toRead.length>0; },
+    buy:function(x){ return x.a.started && !x.a.done && effTotal(x.d) && x.a.gaps.length>0; },
+    done:function(x){ return x.a.done; },
+    all:function(){ return true; }
+  };
+  var shown = data.filter(tests[f]).filter(function(x){ return !q || (dname(x.d)+" "+x.d.name).toLowerCase().indexOf(q)>=0; });
+  sortShown(shown);
+  var el = document.getElementById("cards");
+  if(el) el.innerHTML = shown.length ? shown.map(card).join("") : '<div class="drop"><p style="margin:0">Nothing here yet.</p></div>';
+}
+function stat(n,l){ return '<div class="stat"><b>'+n+'</b><span>'+esc(l)+'</span></div>'; }
+function card(x){
+  var d=x.d, a=x.a, key=x.k;
+  var pct = a.count ? Math.round(100*a.read/a.count) : 0;
+  var parts = [];
+  if(a.reading.length) parts.push('<span><b>Reading:</b> Vol '+labelList(d,a.reading)+'</span>');
+  if(a.toRead.length) parts.push('<span class="read"><b>Read next:</b> Vol '+uLabel(d,a.toRead[0])+(a.toRead.length>1 ? ' <span style="color:var(--muted)">(+'+(a.toRead.length-1)+' more owned)</span>' : '')+'</span>');
+  if(a.gaps.length && effTotal(d)){
+    parts.push('<span class="buy"><b>To buy:</b> Vol '+labelList(d,a.gaps)+'</span>');
+  }else if(!effTotal(d) && a.extra){
+    parts.push('<span class="buy"><b>Next:</b> Vol '+uLabel(d,a.extra)+' (if out)</span>');
+  }
+  if(a.done) parts = ['<span class="read"><b>Finished</b></span>'];
+  var cells = a.cells.map(function(k){ return cell(key,k,a.uv[k],false,d); });
+  if(a.extra) cells.push(cell(key,a.extra,null,true,d));
+  var open = !!ui.open[key];
+  var level = open ? "full" : (ui.view === "titles" ? "titles" : "compact");
+  return '<article class="card'+(d.fav?' fav':'')+'" data-key="'+esc(key)+'" data-level="'+level+'">'+
+    '<div class="head-row"><h3 class="card-head"><button type="button" class="card-toggle" data-toggle="'+esc(key)+'" aria-expanded="'+open+'" aria-controls="body-'+esc(key)+'"><span class="chev" aria-hidden="true">\u25B8</span><span class="nm">'+esc(dname(d))+'</span>'+(a.last?'<span class="lastr" role="img" aria-label="Last rated: volume '+esc(uLabel(d,a.last.vol))+', '+fmtRate(a.last.r)+' out of 5"><span class="star" aria-hidden="true">\u2605</span>'+fmtRate(a.last.r)+'<small aria-hidden="true">Vol '+esc(uLabel(d,a.last.vol))+'</small></span>':'')+'<span class="counts">'+a.read+(unitTotal(d)?' of '+unitTotal(d):(a.floor?' of '+a.floor+'+':''))+(perOf(d)>1?' books':'')+' read<span class="ownpart"> · '+a.owned+' owned</span></span></button></h3>'+pinBtn(key,d)+'</div>'+
+    '<div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+(effTotal(d)?pct:0)+'" aria-label="Read progress"><i style="width:'+(effTotal(d)?pct:0)+'%"></i></div>'+
+    (parts.length ? '<div class="next">'+parts.join("")+'</div>' : '')+
+    '<div class="shelf'+(open?'':' compact')+'">'+cells.join("")+'</div>'+
+    '<div class="card-body" id="body-'+esc(key)+'"'+(open?'':' hidden')+'>'+
+    infoBlock(key,d)+
+    bulkRow(key,d)+
+    '<div class="card-foot"><label for="tot-'+esc(key)+'">Total volumes</label>'+
+    '<input id="tot-'+esc(key)+'" type="number" min="1" data-total="'+esc(key)+'" value="'+((d.totalPin&&d.total)||"")+'" placeholder="'+(effTotal(d)||"?")+'" title="Leave empty to use the looked-up count. A number you type here is pinned and wins over the lookup.">'+
+    '<label for="per-'+esc(key)+'" title="For omnibus editions, such as 2 for books that each hold two volumes">Volumes per book</label>'+
+    '<input id="per-'+esc(key)+'" type="number" min="1" max="20" data-per="'+esc(key)+'" value="'+(d.per>1?d.per:"")+'" placeholder="1">'+
+    (d.per>1 ? '<label for="lastn-'+esc(key)+'" title="Needs a total. Use this when the last book holds a different number of volumes">Final book holds</label><input id="lastn-'+esc(key)+'" type="number" min="1" max="20" data-lastn="'+esc(key)+'" value="'+(d.lastN>0?d.lastN:"")+'" placeholder="'+perOf(d)+'">' : '')+
+    '<span class="spacer"></span>'+["manga","novel","comic"].filter(function(k){ return k!==ui.kind; }).map(function(k){ return '<button type="button" class="btn small" data-move="'+esc(key)+'" data-to="'+k+'">Move to '+KIND_NAME[k].toLowerCase()+'</button>'; }).join("")+'<button type="button" class="btn small danger" data-hide="'+esc(key)+'">Hide series</button><button type="button" class="btn small danger" data-delask="1">Delete\u2026</button><span class="delconf" hidden>Delete \u201c'+esc(dname(d))+'\u201d for good? <button type="button" class="btn small danger" data-delyes="'+esc(key)+'">Yes, delete</button> <button type="button" class="btn small" data-delno="1">Cancel</button></span></div>'+
+    '</div></article>';
+}
+function pinBtn(key,d){
+  var on = !!d.fav;
+  return '<button type="button" class="pin" data-pin="'+esc(key)+'" aria-pressed="'+on+'" aria-label="'+(on?'Remove from featured':'Feature this series')+'" title="'+(on?'Featured: press to remove':'Feature this series so it shows first')+'"><svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h12a1 1 0 0 1 1 1v17l-7-4.5L5 21V4a1 1 0 0 1 1-1z" fill="'+(on?'currentColor':'none')+'" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg></button>';
+}
+function bulkRow(key,d){
+  var k = esc(key), t = effTotal(d);
+  return '<div class="bulk"><b>Mark volumes</b>'+
+    '<input id="bf-'+k+'" type="number" min="1" placeholder="From" aria-label="From volume">'+
+    '<span>to</span>'+
+    '<input id="bt-'+k+'" type="number" min="1" placeholder="'+(t?t:"To")+'" aria-label="To volume">'+
+    '<span>as</span>'+
+    '<select id="ba-'+k+'" aria-label="Mark as">'+
+      '<option value="own">owned</option><option value="readown">read and owned</option><option value="read">read</option><option value="unown">not owned</option><option value="unread">not read</option>'+
+    '</select>'+
+    '<button type="button" class="btn small" data-bulk="'+k+'">Apply</button>'+
+    '<span class="muted" id="bm-'+k+'" role="status"></span></div>';
+}
+function bulkApply(key){
+  var doc = S.series[key]; if(!doc) return;
+  function val(id){ var e = document.getElementById(id); return e ? e.value : ""; }
+  var f = parseInt(val("bf-"+key),10), tv = parseInt(val("bt-"+key),10), act = val("ba-"+key);
+  var t = isNaN(tv) ? (effTotal(doc) || f) : tv;
+  var msgEl = document.getElementById("bm-"+key);
+  if(!(f >= 1) || !(t >= f) || t - f > 500){ if(msgEl) msgEl.textContent = "Enter a range, such as 1 to 8."; return; }
+  closeMenu(false);
+  for(var n=f; n<=t; n++){
+    var v = doc.vols[String(n)] || (doc.vols[String(n)] = { s:"", o:false, d:"", m:false });
+    v.m = true;
+    if(act === "own" || act === "readown") v.o = true;
+    if(act === "unown") v.o = false;
+    if(act === "read" || act === "readown") v.s = "read";
+    if(act === "unread"){ v.s = ""; v.d = ""; v.r = 0; }
+  }
+  saveSeries(key); refreshCard(key);
+  var label = { own:"owned", readown:"read and owned", read:"read", unown:"not owned", unread:"not read" }[act];
+  var after = document.getElementById("bm-"+key);
+  if(after) after.textContent = "Marked " + (f === t ? "volume "+f : "volumes "+f+"\u2013"+t) + " as " + label + ".";
+}
+function infoBlock(key,d){
+  var i = d.info, busy = lookup.running && lookup.current === key, out = "";
+  if(busy) out += '<p class="info-line muted">Looking this up\u2026</p>';
+  else if(!i || !i.at){ if(!(i && (i.desc || i.status))) out += '<p class="info-line muted">No series info yet.</p>'; }
+  if(i && i.nf && !busy) out += '<p class="info-line">No match found. Open \u201cFix info\u201d and search for a different title.</p>';
+  if(i && !i.nf){
+    var pills = [];
+    if(i.status && STATUS[i.status]) pills.push('<span class="pill">'+STATUS[i.status]+(i.user&&i.user.status?' \u00b7 you set this':'')+'</span>');
+    if(i.en) pills.push('<span class="pill">'+i.en+' in English</span>');
+    if(i.orig && i.orig !== i.en) pills.push('<span class="pill">'+i.orig+' in the original</span>');
+    if(pills.length) out += '<div class="pills">'+pills.join("")+'</div>';
+    if(d.totalPin && d.total && i.count && d.total !== i.count && perOf(d) === 1) out += '<p class="info-line" style="color:var(--danger)"><b>Pinned total:</b> you pinned '+d.total+' volumes, but the lookup says '+i.count+(i.status==='finished'?' (finished)':'')+'. Your number is being used. <button type="button" class="btn small" data-usecount="'+esc(key)+'">Use '+i.count+'</button></p>';
+    if(i.desc) out += '<p class="info-desc">'+esc(i.desc)+(i.user&&i.user.desc?' <em class="muted">(you wrote this)</em>':'')+'</p>';
+    if(i.upcoming) out += '<p class="info-line"><b>Coming:</b> '+esc(i.upcoming)+'</p>';
+    if(i.conf === "low") out += '<p class="info-line muted">Low-confidence match'+(i.matched?' (found \u201c'+esc(i.matched)+'\u201d)':'')+'. Check it.</p>';
+    else if(i.matched && i.matched.toLowerCase() !== dname(d).toLowerCase()) out += '<p class="info-line muted">Matched to \u201c'+esc(i.matched)+'\u201d.</p>';
+    var src = (i.sources||[]).filter(function(s){ return s && typeof s.url==="string" && s.url.indexOf("https://")===0; }).slice(0,3);
+    if(src.length) out += '<p class="info-line muted">Sources: '+src.map(function(s){ return '<a href="'+esc(s.url)+'" target="_blank" rel="noopener noreferrer">'+esc(s.title||s.url)+'</a>'; }).join(", ")+'</p>';
+  }
+  var opts = '<option value="">Not set</option>'+Object.keys(STATUS).map(function(s){ return '<option value="'+s+'"'+(i&&i.status===s?' selected':'')+'>'+STATUS[s]+'</option>'; }).join("");
+  out += '<details class="fix" data-fix="'+esc(key)+'"><summary>Fix info</summary>'+
+    (true ? '<div class="row" style="border-top:0"><input id="sq-'+esc(key)+'" class="ser" style="width:240px" value="'+esc((i&&i.q)||d.name)+'" aria-label="Search for"><button type="button" class="btn small" data-lookup="'+esc(key)+'">Look up again</button></div>' : '')+
+    '<div class="row"><input id="ti-'+esc(key)+'" class="ser" style="width:260px" value="'+esc(dname(d))+'" aria-label="Title shown"><span class="muted" style="font-size:12px">Title shown. Imports still match on \u201c'+esc(d.name)+'\u201d.</span></div>'+
+    '<div class="row"><select id="st-'+esc(key)+'" aria-label="Status">'+opts+'</select></div>'+
+    '<div class="row"><textarea id="ds-'+esc(key)+'" aria-label="Description">'+esc((i&&i.desc)||"")+'</textarea></div>'+
+    '<div class="row"><button type="button" class="btn small" data-saveinfo="'+esc(key)+'">Save my edits</button><span class="muted" style="font-size:12px">What you set here (title, status, description) is never overwritten by a lookup. A volume count you type in Total volumes is pinned and wins over the lookup. Leave it empty to use the lookup\u2019s count.</span></div></details>';
+  return '<div class="info">'+out+'</div>';
+}
+function fmtRate(n){ return String(Math.round(n*100)/100); }
+function starsHtml(n){ return '<span class="stars" style="--p:'+Math.max(0,Math.min(100,n/5*100))+'%" aria-hidden="true">\u2605\u2605\u2605\u2605\u2605</span> <span>'+fmtRate(n)+' out of 5</span>'; }
+function cell(key,k,v,isExtra,doc){
+  var lab = doc ? uLabel(doc,k) : String(k);
+  var st = volState(v,isExtra), st0 = st;
+  var cv = '';
+  return '<button type="button" class="vol '+st+'"'+cv+' data-key="'+esc(key)+'" data-vol="'+esc(k)+'" aria-label="Volume '+esc(lab)+': '+LABEL[st0]+'. Press to change." title="Vol '+esc(lab)+': '+LABEL[st0]+'"><span class="n">'+esc(lab)+'</span><span class="g" aria-hidden="true">'+(v && v.s==="read" && v.r ? '<span class="gc">\u2713</span><span class="gr">\u2605'+fmtRate(v.r)+'</span>' : GLYPH[st0])+'</span></button>';
+}
+
+function renderSide(data){
+  var dl = document.getElementById("serList");
+  dl.innerHTML = Object.keys(S.series).filter(function(k){return !S.series[k].hidden;}).map(function(k){ return '<option value="'+esc(S.series[k].name)+'"></option>'; }).join("");
+
+  var box = document.getElementById("unmatchedBox"), list = S.meta.unmatched.filter(function(u){ return u.k === "manga"; });
+  box.hidden = !list.length || ui.kind === "novel";
+  renderStandalone();
+  document.getElementById("unmatchedSum").textContent = "Manga volumes to place (" + list.length + ")";
+  renderUnmatched();
+
+  var hid = Object.keys(S.series).filter(function(k){ return S.series[k].hidden; });
+  document.getElementById("hiddenBox").hidden = !hid.length;
+  document.getElementById("hiddenSum").textContent = "Hidden series (" + hid.length + ")";
+  document.getElementById("hiddenList").innerHTML = hid.map(function(k){
+    return '<div class="row"><span class="t">'+esc(dname(S.series[k]))+'</span><button type="button" class="btn small" data-restore="'+esc(k)+'">Restore</button></div>';
+  }).join("");
+}
+function renderStandalone(){
+  var el = document.getElementById("standalone");
+  if(ui.kind !== "novel"){ el.hidden = true; return; }
+  var items = S.meta.unmatched.map(function(u,i){ return { u:u, i:i }; }).filter(function(x){ return x.u.k !== "manga"; });
+  el.hidden = !items.length;
+  if(!items.length){ el.innerHTML = ""; return; }
+  var groups = [
+    ["reading","Reading or paused",true],["toread","To read",true],["read","Read",false],["dnf","Did not finish",false]
+  ];
+  el.innerHTML = '<h2 style="font-size:20px;margin-bottom:10px">Standalone books ('+items.length+')</h2>'+
+    '<p class="hint">Books with no volume number. Read status comes from StoryGraph on each import. If one is really a manga volume, press \u201cActually manga\u201d and it moves to the Manga tab so you can give it a series and volume.</p>'+
+    '<div style="display:flex;flex-direction:column;gap:10px">'+
+    groups.map(function(g){
+      var list = items.filter(function(x){ return (x.u.s||"toread") === g[0]; })
+        .sort(function(a,b){ return a.u.t.localeCompare(b.u.t); });
+      if(!list.length) return "";
+      return '<details'+(g[2]?' open':'')+'><summary>'+g[1]+' ('+list.length+')</summary>'+
+        list.map(function(x){ return '<div class="row"><span class="t">'+esc(x.u.t)+'</span>'+(x.u.o?'<span class="counts">owned</span>':'')+'<button type="button" class="btn small" data-tomanga="'+x.i+'">Actually manga</button></div>'; }).join("")+'</details>';
+    }).join("")+'</div>';
+}
+function renderUnmatched(){
+  var q = document.getElementById("unSearch").value.trim().toLowerCase();
+  var items = S.meta.unmatched.map(function(u,i){ return { u:u, i:i }; }).filter(function(x){ return x.u.k === "manga" && (!q || x.u.t.toLowerCase().indexOf(q)>=0); });
+  var more = items.length > 60 ? items.length - 60 : 0;
+  var rows = items.slice(0,60).map(function(x){
+    var st = {read:"Read",reading:"Reading",dnf:"Did not finish",toread:"To read","":""}[x.u.s]||"";
+    return '<div class="row" data-ui="'+x.i+'"><span class="t">'+esc(x.u.t)+(st?'<small>'+st+(x.u.o?' · owned':'')+'</small>':'')+'</span>'+
+      '<input class="ser" list="serList" placeholder="Series" aria-label="Series for '+esc(x.u.t)+'">'+
+      '<input class="vn" type="number" min="1" step="1" placeholder="Vol" aria-label="Volume number">'+
+      '<button type="button" class="btn small" data-place="'+x.i+'">Add</button>'+
+      '<button type="button" class="btn small" data-dismiss="'+x.i+'">Dismiss</button></div>';
+  }).join("");
+  document.getElementById("unList").innerHTML = rows + (more ? '<p class="hint">'+more+' more. Use the filter to find them.</p>' : '') +
+    (items.length ? '<div class="row"><button type="button" class="btn small" data-dismissall="1">Dismiss everything listed here</button></div>' : '');
+}
+
+/* ---------- actions ---------- */
+function setView(v){
+  ui.view = v; S.meta.view = v; saveMeta();
+  ui.open = {};
+  document.querySelectorAll("#cards article.card").forEach(function(a){ setOpen(a, v === "full"); });
+  document.querySelectorAll(".vtog button").forEach(function(x){ x.setAttribute("aria-pressed", String(x.dataset.view === v)); });
+}
+function setOpen(art, open){
+  if(!art) return;
+  var key = art.dataset.key; ui.open[key] = open;
+  var t = art.querySelector(".card-toggle"), body = art.querySelector(".card-body");
+  if(t) t.setAttribute("aria-expanded", String(open));
+  if(body) body.hidden = !open;
+  var sh = art.querySelector(".shelf"); if(sh) sh.classList.toggle("compact", !open);
+  art.dataset.level = open ? "full" : (ui.view === "titles" ? "titles" : "compact");
+  if(menuState && menuState.key === key) fillMenu(false);
+}
+function buyEntries(){
+  var out = [];
+  Object.keys(S.series).forEach(function(k){
+    var doc = S.series[k]; if(doc.hidden) return;
+    var a = analyse(doc); if(a.done) return;
+    var vols, extra = null;
+    if(a.started){
+      vols = a.gaps.slice();
+      if(!effTotal(doc) && a.extra && ui.shopNext) extra = a.extra;
+    }else{
+      var uvs = unitView(doc).vols;
+      vols = Object.keys(uvs).filter(function(n){ var v = uvs[n]; return v.s === "toread" && !v.o; }).map(num).sort(function(x,y){ return x-y; });
+    }
+    var n = vols.length + (extra ? 1 : 0);
+    if(!n) return;
+    var multi = perOf(doc) > 1;
+    var ints = vols.filter(function(x){ return Number.isInteger(x); }), other = vols.filter(function(x){ return !Number.isInteger(x); });
+    var parts = multi ? vols.map(function(u){ return uLabel(doc,u); }) : ranges(ints).concat(other.map(String));
+    if(extra) parts.push(uLabel(doc,extra) + " (if out)");
+    out.push({ key:k, name:dname(doc), started:!!a.started, kind:kindOf(doc), vols:vols, extra:extra, count:n, text:"Vol " + parts.join(", ") });
+  });
+  out.sort(function(a,b){ var fa = S.series[a.key].fav ? 1 : 0, fb = S.series[b.key].fav ? 1 : 0; return fa !== fb ? fb - fa : a.name.localeCompare(b.name); });
+  return out;
+}
+var SHOP_SECTIONS = [{ started:true, title:"Series I'm reading" }, { started:false, title:"On my to-read list" }];
+function shopText(list){
+  var total = list.reduce(function(s,e){ return s + e.count; }, 0);
+  var lines = ["Shopping list (" + total + " volume" + (total===1?"":"s") + ")"];
+  SHOP_SECTIONS.forEach(function(sec){
+    var items = list.filter(function(e){ return e.started === sec.started; });
+    if(!items.length) return;
+    lines.push("", sec.title.toUpperCase());
+    ["manga","novel","comic"].forEach(function(k){
+      var g = items.filter(function(e){ return e.kind === k; });
+      if(!g.length) return;
+      lines.push(KIND_NAME[k]);
+      g.forEach(function(e){ lines.push("- " + e.name + ": " + e.text); });
+    });
+  });
+  return lines.join("\n");
+}
+function renderShop(){
+  var list = buyEntries(), total = list.reduce(function(s,e){ return s + e.count; }, 0);
+  var btn = document.getElementById("shopBtn");
+  btn.textContent = "Shopping list" + (total ? " (" + total + ")" : "");
+  btn.setAttribute("aria-pressed", String(ui.shop));
+  var el = document.getElementById("shop");
+  el.hidden = !ui.shop;
+  if(!ui.shop) return;
+  var groups = SHOP_SECTIONS.map(function(sec){
+    var items = list.filter(function(e){ return e.started === sec.started; });
+    if(!items.length) return "";
+    var cnt = items.reduce(function(s,e){ return s + e.count; }, 0);
+    return '<div class="shop-sec"><h3 class="shop-sec-title">' + esc(sec.title) + ' <span class="muted">(' + cnt + ' volume' + (cnt===1?'':'s') + ')</span></h3>' + ["manga","novel","comic"].map(function(k){
+    var g = items.filter(function(e){ return e.kind === k; });
+    if(!g.length) return "";
+    return '<h4>' + KIND_NAME[k] + '</h4>' + g.map(function(e){
+      return shopItem(e);
+    }).join("");
+    }).join("") + '</div>';
+  }).join("");
+  el.innerHTML = '<div class="shop-head"><h2>Shopping list</h2><span class="muted">' + total + ' volume' + (total===1?'':'s') + ' in ' + list.length + ' series</span><span class="spacer"></span>' +
+    '<label class="shop-opt"><input type="checkbox" id="shopNext"' + (ui.shopNext ? ' checked' : '') + '> Include the next volume of series with no known total</label>' +
+    '<button type="button" class="btn small" data-shopcopy="1">Copy list</button></div>' +
+    (groups || '<p class="muted">Nothing to buy. Series you have started with every volume owned or read, and anything on your StoryGraph to-read list that you already own, are left out.</p>') +
+    '<textarea id="shopText" class="shop-text" readonly hidden aria-label="Shopping list text"></textarea>' +
+    '<p class="hint" style="margin:8px 0 0">Press Bought to mark a series\u2019 listed volumes as owned.</p>';
+}
+function shopItem(e){
+  var doc = S.series[e.key], multi = e.count > 1, open = multi && !!ui.shopOpen[e.key];
+  var fav = doc.fav ? '<span class="favmark" title="Featured" aria-label="Featured">\u25C6 </span>' : '';
+  var name = multi
+    ? '<button type="button" class="shop-toggle" data-shoptoggle="' + esc(e.key) + '" aria-expanded="' + open + '"><span class="chev" aria-hidden="true">\u25B8</span>' + fav + esc(e.name) + '</button>'
+    : '<span class="shop-name">' + fav + esc(e.name) + '</span>';
+  var units = e.vols.map(function(u){ return { u:u, label:"Vol " + uLabel(doc,u) }; });
+  if(e.extra) units.push({ u:e.extra, label:"Vol " + uLabel(doc,e.extra) + " (if out)" });
+  var list = multi ? '<ul class="shop-vol-list"' + (open ? '' : ' hidden') + '>' + units.map(function(x){
+    return '<li><span>' + esc(x.label) + '</span><button type="button" class="btn small" data-boughtvol="' + esc(e.key) + '" data-u="' + esc(String(x.u)) + '" aria-label="Mark ' + esc(x.label) + ' as bought">Mark bought</button></li>';
+  }).join("") + '</ul>' : '';
+  return '<div class="shop-item"><div class="shop-row">' + name + '<span class="shop-vols">' + esc(e.text) + '</span>' +
+    '<button type="button" class="btn small" data-bought="' + esc(e.key) + '">' + (multi ? 'All bought' : 'Bought') + '</button></div>' + list + '</div>';
+}
+function markBoughtVol(key,u){
+  var doc = S.series[key]; if(!doc) return;
+  membersOf(doc,u).forEach(function(n){
+    var v = doc.vols[n] || (doc.vols[n] = { s:"", o:false, d:"", m:false });
+    v.o = true; v.m = true;
+  });
+  saveSeries(key); refreshCard(key); renderShop();
+}
+function markBought(key){
+  var doc = S.series[key]; if(!doc) return;
+  var e = buyEntries().filter(function(x){ return x.key === key; })[0]; if(!e) return;
+  var all = []; e.vols.forEach(function(u){ all = all.concat(membersOf(doc,u)); });
+  if(e.extra) all = all.concat(membersOf(doc,e.extra));
+  all.forEach(function(n){
+    var v = doc.vols[n] || (doc.vols[n] = { s:"", o:false, d:"", m:false });
+    v.o = true; v.m = true;
+  });
+  saveSeries(key); refreshCard(key); renderShop();
+}
+async function copyShop(){
+  var text = shopText(buyEntries());
+  try{ await navigator.clipboard.writeText(text); setStatus("Shopping list copied."); }
+  catch(e){
+    var ta = document.getElementById("shopText"); if(!ta) return;
+    ta.hidden = false; ta.value = text; ta.focus(); ta.select();
+    setStatus("Couldn't copy automatically. Select all in the box and copy it.");
+  }
+}
+function renderStats(){
+  var data = visibleKeys().map(function(k){ return { k:k, d:S.series[k], a:analyse(S.series[k]) }; });
+  var started = data.filter(function(x){ return x.a.started; });
+  var toReadN = started.reduce(function(s,x){ return s + x.a.toRead.length; }, 0);
+  var buyN = started.reduce(function(s,x){ return s + (effTotal(x.d) ? x.a.gaps.length : 0); }, 0);
+  var doneN = data.filter(function(x){ return x.a.done; }).length;
+  document.getElementById("stats").innerHTML = stat(started.length, "series started") + stat(toReadN, "owned, waiting to be read") + stat(buyN, "volumes still to buy") + stat(doneN, "series finished");
+}
+function refreshCard(key){
+  var doc = S.series[key], el = document.querySelector('article.card[data-key="'+key+'"]');
+  if(!doc || !el){ render(); return; }
+  var tmp = document.createElement("div");
+  tmp.innerHTML = card({ k:key, d:doc, a:analyse(doc) });
+  el.replaceWith(tmp.firstElementChild);
+  renderStats(); renderKinds(); renderShop(); updateExpInfo();
+}
+/* volume menu */
+var menuState = null;
+function closeMenu(refocus){
+  if(!menuState) return;
+  var s = menuState; menuState = null; s.el.remove();
+  if(refocus){ var c = document.querySelector('.vol[data-key="'+s.key+'"][data-vol="'+s.vol+'"]'); if(c) c.focus(); }
+}
+function openMenu(cell){
+  var key = cell.dataset.key, vol = cell.dataset.vol;
+  if(menuState && menuState.key === key && menuState.vol === vol){ closeMenu(true); return; }
+  closeMenu(false);
+  if(!S.series[key]) return;
+  var el = document.createElement("div");
+  el.id = "volMenu"; el.setAttribute("role","dialog");
+  document.body.appendChild(el);
+  menuState = { key:key, vol:vol, el:el };
+  fillMenu(true);
+}
+function fillMenu(focusFirst){
+  var m = menuState; if(!m) return;
+  var doc = S.series[m.key], v = unitView(doc).vols[m.vol] || { s:"", o:false };
+  var cur = v.s === "read" ? "read" : v.s === "reading" ? "reading" : "";
+  m.el.setAttribute("aria-label", dname(doc) + " volume " + uLabel(doc,m.vol));
+  m.el.innerHTML = '<div class="mh">'+esc(dname(doc))+' \u00b7 Vol '+esc(uLabel(doc,m.vol))+'</div>'+
+    '<div class="mg" role="group" aria-label="Read status">'+
+    [["","Not read"],["reading","Reading"],["read","Read"]].map(function(o){ return '<button type="button" data-mstatus="'+o[0]+'" aria-pressed="'+(cur===o[0])+'">'+o[1]+'</button>'; }).join("")+'</div>'+
+    (cur==="read" && v.r ? '<div class="mr" role="img" aria-label="Your rating: '+fmtRate(v.r)+' out of 5">'+starsHtml(v.r)+'</div>' : '')+
+    '<button type="button" class="mo" data-mown="1" aria-pressed="'+(!!v.o)+'">'+(v.o?'\u2713 ':'')+'I own this volume</button>'+
+    '<button type="button" class="btn small" data-mclose="1">Done</button>';
+  var cell = document.querySelector('.vol[data-key="'+m.key+'"][data-vol="'+m.vol+'"]');
+  if(cell){
+    var r = cell.getBoundingClientRect(), w = 220, maxL = document.documentElement.clientWidth - w - 8;
+    m.el.style.left = Math.max(8, Math.min(r.left + window.scrollX, maxL)) + "px";
+    m.el.style.top = (r.bottom + window.scrollY + 6) + "px";
+  }
+  if(focusFirst){ var f = m.el.querySelector('[aria-pressed="true"]') || m.el.querySelector("button"); if(f) f.focus(); }
+}
+function applyVol(change){
+  var m = menuState; if(!m) return;
+  var doc = S.series[m.key]; if(!doc) return;
+  membersOf(doc, m.vol).forEach(function(n){
+    var v = doc.vols[n] || (doc.vols[n] = { s:"", o:false, d:"", m:false });
+    v.m = true;
+    if("s" in change){ v.s = change.s; if(change.s === "read"){ if(!v.d) v.d = today(); } else { v.d = ""; v.r = 0; } }
+    if("o" in change) v.o = change.o;
+  });
+  saveSeries(m.key); refreshCard(m.key); fillMenu(false);
+}
+function today(){ var d=new Date(); return d.getFullYear()+"/"+String(d.getMonth()+1).padStart(2,"0")+"/"+String(d.getDate()).padStart(2,"0"); }
+var scrollY = 0;
+function keepScroll(){ window.scrollTo(0, scrollY); }
+
+function findSeriesKey(name){
+  var k = slug(name);
+  return S.series[k] ? k : null;
+}
+function placeBook(i, serName, vol){
+  var u = S.meta.unmatched[i]; if(!u) return;
+  serName = (serName||"").trim(); var v = parseInt(vol,10);
+  if(!serName || !(v>0)){ showNotice("Enter a series name and a volume number first.", true); return; }
+  var key = slug(serName), doc = S.series[key];
+  if(doc && doc.hidden){ doc.hidden = false; }
+  if(!doc){ doc = S.series[key] = { name:serName, kind:ui.kind, total:null, vols:{}, hidden:false }; }
+  var rec = doc.vols[String(v)] || (doc.vols[String(v)] = { s:"", o:false, d:"", m:false });
+  if(u.s === "read") rec.s = "read"; else if(u.s && rec.s!=="read") rec.s = u.s;
+  if(u.o) rec.o = true;
+  S.meta.aliases[normT(u.t)] = { k:key, v:String(v) };
+  S.meta.unmatched.splice(i,1);
+  saveSeries(key); saveMeta(); render();
+}
+
+/* ---------- events ---------- */
+document.addEventListener("click", function(e){
+  if(menuState && !e.target.closest("#volMenu") && !e.target.closest(".vol")) closeMenu(false);
+  var b = e.target.closest("button"); if(!b) return;
+  if(b.closest("#volMenu")){
+    if("mstatus" in b.dataset){ applyVol({ s:b.dataset.mstatus }); return; }
+    if(b.dataset.mown){ var cur = unitView(S.series[menuState.key]).vols[menuState.vol]; applyVol({ o:!(cur && cur.o) }); return; }
+    if(b.dataset.mclose){ closeMenu(true); return; }
+    return;
+  }
+  scrollY = window.scrollY;
+  if(b.dataset.tomanga){ var tu=S.meta.unmatched[parseInt(b.dataset.tomanga,10)]; if(tu){ tu.k="manga"; saveMeta(); render(); keepScroll(); showNotice("Moved \u201c"+tu.t+"\u201d to the Manga tab, under \u201cManga volumes to place\u201d.", false); } return; }
+  if(b.dataset.togglebar){ S.meta.noBanner = !S.meta.noBanner; saveMeta(); renderLookupBar(); return; }
+  if(b.dataset.lookupevery){ runLookups(Object.keys(S.series).filter(function(k){ var d=S.series[k]; return !d.hidden && kindOf(d) !== "comic"; })); return; }
+  if(b.dataset.lookupall){ runLookups(pending()); return; }
+  if(b.dataset.lookup){
+    var lk=b.dataset.lookup, qi=document.getElementById("sq-"+lk), qv=qi?qi.value.trim():"";
+    if(S.series[lk]){ S.series[lk].info = S.series[lk].info || { q:"", at:"", user:{}, nf:false }; S.series[lk].info.q = (qv && qv !== S.series[lk].name) ? qv : ""; S.series[lk].info.at = ""; }
+    runLookups([lk]); return;
+  }
+  if(b.dataset.saveinfo){ saveInfoEdits(b.dataset.saveinfo); return; }
+  if(b.dataset.toggle){ var ta=b.closest("article.card"); setOpen(ta, b.getAttribute("aria-expanded") !== "true"); return; }
+  if(b.closest("[data-pin]") && b.dataset.pin){
+    var pk = b.dataset.pin; if(S.series[pk]){ S.series[pk].fav = !S.series[pk].fav; saveSeries(pk); render(); }
+    return;
+  }
+  if(b.dataset.shop){ ui.shop = !ui.shop; renderShop(); return; }
+  if(b.dataset.shopcopy){ copyShop(); return; }
+  if(b.dataset.shoptoggle){ var sk = b.dataset.shoptoggle; ui.shopOpen[sk] = !ui.shopOpen[sk]; renderShop(); return; }
+  if(b.dataset.boughtvol){ markBoughtVol(b.dataset.boughtvol, b.dataset.u); return; }
+  if(b.dataset.bought){ markBought(b.dataset.bought); return; }
+  if(b.dataset.bulk){ bulkApply(b.dataset.bulk); return; }
+  if(b.dataset.view){ setView(b.dataset.view); return; }
+  if(b.dataset.exp){ doExport(b.dataset.exp); return; }
+  if(b.dataset.backup){ doBackup(b.dataset.backup); return; }
+  if(b.dataset.restoretext){
+    var rt = document.getElementById("restoreText").value, pj = null;
+    try{ pj = JSON.parse(rt); }catch(e){}
+    if(pj && pj.app === "manga-shelf-backup") prepareRestore(pj); else showNotice("That doesn't look like a backup from this tracker. Paste the whole copied text.", true);
+    return;
+  }
+  if(b.dataset.dorestore){ doRestore(); return; }
+  if(b.dataset.cancelrestore){ pendingRestore = null; document.getElementById("notice").innerHTML = ""; return; }
+  if(b.dataset.setup){ doSetup(); return; }
+  if(b.dataset.signout){ try{ localStorage.removeItem("ms-token"); }catch(e){} location.reload(); return; }
+  if(b.dataset.retry){ document.getElementById("notice").innerHTML=""; boot(); return; }
+  if(b.dataset.filter){ ui.filter = b.dataset.filter; render(); return; }
+  if(b.dataset.kind){ ui.kind = b.dataset.kind; ui.filter = "started"; ui.q = ""; render(); return; }
+  if(b.dataset.move){
+    var mk=b.dataset.move; S.series[mk].kind = b.dataset.to; saveSeries(mk); render(); keepScroll();
+    showNotice("Moved “"+S.series[mk].name+"” to "+KIND_NAME[b.dataset.to]+".", false); return;
+  }
+  if(b.dataset.vol){ openMenu(b); return; }
+  if(b.dataset.usecount){ var uk = b.dataset.usecount; S.series[uk].total = null; S.series[uk].totalPin = false; saveSeries(uk); scrollY = window.scrollY; render(); keepScroll(); return; }
+  if(b.dataset.delask){ var dc = b.parentNode.querySelector(".delconf"); b.hidden = true; if(dc) dc.hidden = false; return; }
+  if(b.dataset.delno){ var dw = b.closest(".delconf"); dw.hidden = true; var ab = dw.parentNode.querySelector("[data-delask]"); if(ab) ab.hidden = false; return; }
+  if(b.dataset.delyes){
+    var dk = b.dataset.delyes, dd = S.series[dk]; if(!dd) return;
+    var dnm = dname(dd);
+    delete S.series[dk];
+    Object.keys(S.meta.aliases).forEach(function(t){ if(S.meta.aliases[t] && S.meta.aliases[t].k === dk) delete S.meta.aliases[t]; });
+    persist(function(){ return store.del("s_"+dk); }); saveMeta();
+    render(); showNotice("Deleted \u201c"+dnm+"\u201d. If it's still on StoryGraph, the next import will add it back.", false); return;
+  }
+  if(b.dataset.hide){
+    var k=b.dataset.hide; S.series[k].hidden = true; saveSeries(k); render(); showNotice("Hid “"+S.series[k].name+"”. You can restore it from “Hidden series” at the bottom.", false); return;
+  }
+  if(b.dataset.restore){ var r=b.dataset.restore; S.series[r].hidden=false; saveSeries(r); render(); return; }
+  if(b.dataset.place){
+    var row=b.closest(".row");
+    placeBook(parseInt(b.dataset.place,10), row.querySelector(".ser").value, row.querySelector(".vn").value); return;
+  }
+  if(b.dataset.dismiss){
+    var i=parseInt(b.dataset.dismiss,10), u=S.meta.unmatched[i]; if(!u) return;
+    S.meta.dismissed.push(normT(u.t)); S.meta.unmatched.splice(i,1); saveMeta(); render(); return;
+  }
+  if(b.dataset.dismissall){
+    S.meta.unmatched.filter(function(u){ return u.k==="manga"; }).forEach(function(u){ S.meta.dismissed.push(normT(u.t)); });
+    S.meta.dismissed = S.meta.dismissed.slice(-3000);
+    S.meta.unmatched = S.meta.unmatched.filter(function(u){ return u.k!=="manga"; }); saveMeta(); render(); return;
+  }
+  if(b.id === "addBtn"){
+    var nm = document.getElementById("addName").value.trim(), tt = parseInt(document.getElementById("addTotal").value,10);
+    if(!nm){ showNotice("Type a series name first.", true); return; }
+    var key = slug(nm);
+    if(S.series[key]){ S.series[key].hidden=false; if(tt>0) S.series[key].total=tt; }
+    else S.series[key] = { name:nm, kind:ui.kind, total: tt>0 ? tt : null, vols:{}, hidden:false };
+    document.getElementById("addName").value=""; document.getElementById("addTotal").value="";
+    ui.filter = "all"; saveSeries(key); render();
+    showNotice("Added “"+S.series[key].name+"”. It will show under Started once you mark a volume read.", false);
+  }
+});
+document.addEventListener("change", function(e){
+  var t = e.target;
+  if(t.id === "file" || t.id === "infoFile" || t.id === "restoreFile"){ handleFile(t.files[0]); t.value=""; return; }
+  if(t.id === "expNoIsbn"){ updateExpInfo(); return; }
+  if(t.id === "shopNext"){ ui.shopNext = t.checked; renderShop(); return; }
+  if(t.id === "sortSel"){ S.meta.sort = t.value; saveMeta(); renderCards(); return; }
+  if(t.id === "claudeLookup"){ S.meta.claudeLookup = t.checked; saveMeta(); return; }
+  if(t.dataset && t.dataset.lastn){
+    var lk = t.dataset.lastn, ln = parseInt(t.value,10);
+    S.series[lk].lastN = ln > 0 ? Math.min(ln,20) : 0; closeMenu(false); saveSeries(lk); scrollY = window.scrollY; render(); keepScroll(); return;
+  }
+  if(t.dataset && t.dataset.per){
+    var pk = t.dataset.per, pn = parseInt(t.value,10);
+    S.series[pk].per = pn > 1 ? Math.min(pn,20) : 0; closeMenu(false); saveSeries(pk); scrollY = window.scrollY; render(); keepScroll(); return;
+  }
+  if(t.dataset && t.dataset.total){
+    var k=t.dataset.total, n=parseInt(t.value,10);
+    S.series[k].total = n>0 ? n : null; S.series[k].totalPin = n>0; saveSeries(k); scrollY=window.scrollY; render(); keepScroll();
+  }
+});
+document.addEventListener("toggle", function(e){ var d = e.target; if(d && d.dataset && d.dataset.shoppick) ui.shopOpen[d.dataset.shoppick] = d.open; }, true);
+document.addEventListener("keydown", function(e){ if(e.key === "Escape" && menuState) closeMenu(true); });
+document.getElementById("unSearch").addEventListener("input", renderUnmatched);
+
+var dragDepth = 0;
+window.addEventListener("dragenter", function(e){ e.preventDefault(); dragDepth++; document.body.classList.add("dragging"); });
+window.addEventListener("dragleave", function(){ dragDepth = Math.max(0,dragDepth-1); if(!dragDepth) document.body.classList.remove("dragging"); });
+window.addEventListener("dragover", function(e){ e.preventDefault(); });
+window.addEventListener("drop", function(e){
+  e.preventDefault(); dragDepth=0; document.body.classList.remove("dragging");
+  var f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0];
+  if(f) handleFile(f);
+});
+
+/* ---------- export owned books for StoryGraph ---------- */
+var SG_HEAD = ["Book Id","Title","Author","Author l-f","Additional Authors","ISBN","ISBN13","My Rating","Average Rating","Publisher","Binding","Number of Pages","Year Published","Original Publication Year","Date Read","Date Added","Bookshelves","Bookshelves with positions","Exclusive Shelf","My Review","Spoiler","Private Notes","Read Count","Owned Copies"];
+function csvCell(s){ s = String(s == null ? "" : s); return /[",\n\r]/.test(s) ? '"' + s.replace(/"/g,'""') + '"' : s; }
+function ownedRows(includeNoIsbn){
+  var rows = [], noIsbn = 0, seen = {};
+  Object.keys(S.series).sort().forEach(function(k){
+    var doc = S.series[k]; if(doc.hidden) return;
+    Object.keys(doc.vols).map(num).sort(function(a,b){ return a-b; }).forEach(function(n){
+      var v = doc.vols[String(n)];
+      if(!v || !v.o || v.s === "read" || v.s === "reading" || v.s === "dnf") return;
+      var isbn = v.i || "", unit = perOf(doc) > 1 ? unitOfVol(doc,n) : n;
+      var id = isbn ? "i" + isbn : "u" + k + "|" + unit;
+      if(seen[id]) return; seen[id] = 1;
+      if(!isbn){ noIsbn++; if(!includeNoIsbn) return; }
+      var label = String(uLabel(doc,unit)).replace("\u2013","-");
+      var row = {};
+      row["Title"] = dname(doc) + ", Vol. " + label;
+      row["Author"] = doc.au || "Unknown";
+      if(isbn.length === 13) row["ISBN13"] = isbn; else if(isbn) row["ISBN"] = isbn;
+      row["My Rating"] = "0"; row["Date Added"] = today(); row["Exclusive Shelf"] = "to-read"; row["Read Count"] = "0"; row["Owned Copies"] = "1";
+      rows.push(row);
+    });
+  });
+  return { rows:rows, noIsbn:noIsbn };
+}
+function ownedCsv(includeNoIsbn){
+  var r = ownedRows(includeNoIsbn);
+  var lines = [SG_HEAD.join(",")].concat(r.rows.map(function(row){ return SG_HEAD.map(function(c){ return csvCell(row[c]); }).join(","); }));
+  return { text:lines.join("\n") + "\n", count:r.rows.length, noIsbn:r.noIsbn };
+}
+function updateExpInfo(){
+  var el = document.getElementById("expInfo"); if(!el) return;
+  var withIsbn = ownedRows(false), all = ownedRows(true);
+  var incl = document.getElementById("expNoIsbn").checked;
+  el.textContent = (incl ? all.rows.length : withIsbn.rows.length) + " book" + ((incl ? all.rows.length : withIsbn.rows.length) === 1 ? "" : "s") + " to export" + (!incl && all.rows.length > withIsbn.rows.length ? " (" + (all.rows.length - withIsbn.rows.length) + " more have no ISBN and are left out)" : "") + ".";
+}
+function saveFile(name, text, type){
+  try{
+    var url = URL.createObjectURL(new Blob([text], { type:type }));
+    var a = document.createElement("a"); a.href = url; a.download = name; document.body.appendChild(a); a.click(); a.remove();
+    setTimeout(function(){ URL.revokeObjectURL(url); }, 4000);
+    return true;
+  }catch(e){ return false; }
+}
+async function doExport(how){
+  var msg = document.getElementById("expMsg");
+  if(!store){ msg.textContent = "Your shelf hasn't loaded yet."; return; }
+  var out = ownedCsv(document.getElementById("expNoIsbn").checked);
+  if(!out.count){ msg.textContent = "Nothing to export. Owned volumes that you haven't read, and that have an ISBN, would appear here."; return; }
+  var name = "storygraph-owned-books-" + today().replace(/\//g,"-") + ".csv";
+  if(how === "download"){
+    var saved = saveFile(name, out.text, "text/csv");
+    msg.textContent = saved ? "Saved " + out.count + " books." : "Download isn't available here. Use Copy CSV and paste it into a file named something.csv.";
+    return;
+  }
+  try{ await navigator.clipboard.writeText(out.text); msg.textContent = "Copied " + out.count + " books. Paste into a text file and save it as .csv."; }
+  catch(e){
+    var ta = document.getElementById("expText"); ta.hidden = false; ta.value = out.text; ta.focus(); ta.select();
+    msg.textContent = "Couldn't copy automatically. Select all in the box and copy it.";
+  }
+}
+
+/* ---------- backup and restore ---------- */
+var pendingRestore = null;
+function makeBackup(){
+  return JSON.stringify({ app:"manga-shelf-backup", version:1, at:new Date().toISOString(), series:S.series, meta:S.meta }, null, 1);
+}
+function backupMsg(t){ document.getElementById("backupMsg").textContent = t; }
+async function markBackedUp(){ S.meta.lastBackup = new Date().toISOString(); saveMeta(); render(); }
+async function doBackup(how){
+  if(!store){ backupMsg("Your shelf hasn't loaded, so there is nothing to back up yet."); return; }
+  var json = makeBackup(), stamp = today().replace(/\//g,"-");
+  if(how === "download"){
+    var saved = saveFile("manga-shelf-backup-"+stamp+".json", json, "application/json");
+    if(saved){ backupMsg("Backup saved."); markBackedUp(); return; }
+    backupMsg("Download isn't available here. Use Copy backup and paste it into a text file instead.");
+    return;
+  }
+  try{ await navigator.clipboard.writeText(json); backupMsg("Backup copied. Paste it into a text file and keep it somewhere safe."); markBackedUp(); }
+  catch(e){
+    var ta = document.getElementById("restoreText"); ta.value = json; ta.focus(); ta.select();
+    backupMsg("Couldn't copy automatically. The backup is in the box below: select all and copy it.");
+  }
+}
+function prepareRestore(b){
+  if(!store){ showNotice("Your shelf hasn't loaded yet, so I can't restore. Press Try again first.", true); return; }
+  var ok = b && b.series && typeof b.series === "object" && !Array.isArray(b.series);
+  var keys = ok ? Object.keys(b.series).filter(function(k){ var d=b.series[k]; return /^[a-z0-9-]{1,60}$/.test(k) && d && typeof d.name === "string" && d.vols && typeof d.vols === "object"; }) : [];
+  if(!ok || !keys.length){ showNotice("That backup has no series in it, so I haven't changed anything.", true); return; }
+  pendingRestore = { series:{}, meta:b.meta && typeof b.meta === "object" ? b.meta : {} };
+  keys.forEach(function(k){ pendingRestore.series[k] = JSON.parse(JSON.stringify(b.series[k])); });
+  var when = b.at ? new Date(b.at).toLocaleDateString(undefined,{day:"numeric",month:"short",year:"numeric"}) : "an unknown date";
+  document.getElementById("notice").innerHTML = '<div class="msg warn" role="alert">Restore the backup from '+esc(when)+' ('+keys.length+' series)? This replaces everything in the tracker now, including anything you changed since. <button type="button" class="btn small" data-dorestore="1">Replace with this backup</button> <button type="button" class="btn small" data-cancelrestore="1">Cancel</button></div>';
+}
+async function doRestore(){
+  var b = pendingRestore; pendingRestore = null;
+  if(!b || !store) return;
+  var oldKeys = Object.keys(S.series);
+  S.series = b.series;
+  var m = b.meta;
+  S.meta = { unmatched:Array.isArray(m.unmatched)?m.unmatched:[], dismissed:Array.isArray(m.dismissed)?m.dismissed:[], aliases:(m.aliases&&typeof m.aliases==="object")?m.aliases:{}, lastImport:m.lastImport||"", lastCount:m.lastCount||0, noBanner:!!m.noBanner, sort:m.sort||"recent", view:m.view||"compact", claudeLookup:!!m.claudeLookup, lastBackup:m.lastBackup||"" };
+  document.getElementById("notice").innerHTML = "";
+  render();
+  var tasks = Object.keys(S.series).map(function(k){ return saveSeries(k); });
+  oldKeys.filter(function(k){ return !S.series[k]; }).forEach(function(k){ tasks.push(persist(function(){ return store.del("s_"+k); })); });
+  tasks.push(saveMeta());
+  await Promise.all(tasks);
+  showNotice("Restored "+Object.keys(S.series).length+" series from the backup.", false);
+}
+
+/* ---------- series info file (from lookup_series.py) ---------- */
+function importInfo(text){
+  var data; try{ data = JSON.parse(text); }catch(e){ showNotice("That file isn't valid JSON. Run the lookup script again.", true); return; }
+  if(!data || !Array.isArray(data.series)){ showNotice("That doesn't look like a series info file from the lookup script.", true); return; }
+  var done = [], skipped = 0;
+  data.series.forEach(function(e){
+    var doc = e && S.series[e.key]; if(!doc || kindOf(doc) === "comic"){ skipped++; return; }
+    var old = doc.info || { q:"", at:"", user:{}, nf:false };
+    old.user = old.user || {}; old.nf = false; old.at = old.at || new Date().toISOString();
+    if(STATUS[e.status] && !old.user.status) old.status = e.status;
+    var o = posInt(e.orig); if(o) old.orig = o;
+    if(!old.desc && !old.user.desc) old.desc = cap(e.desc,400);
+    old.matched = cap(e.matched,120) || old.matched;
+    old.conf = ["high","medium","low"].indexOf(e.conf) >= 0 ? e.conf : (old.conf || "medium");
+    old.sources = old.sources || [];
+    if(typeof e.url === "string" && e.url.indexOf("https://") === 0 && !old.sources.some(function(s){ return s.url === e.url; })) old.sources.push({ title:"AniList", url:e.url });
+    (Array.isArray(e.sources) ? e.sources : []).forEach(function(s){ if(s && typeof s.url === "string" && s.url.indexOf("https://") === 0 && !old.sources.some(function(x){ return x.url === s.url; })) old.sources.push({ title:cap(s.title,100) || "Source", url:s.url }); });
+    old.count = old.en || old.orig || null;
+    doc.info = old; applyTitle(doc, old); done.push(e.key);
+  });
+  done.forEach(function(k){ saveSeries(k); });
+  render();
+  showNotice("Added info for " + done.length + " series" + (skipped ? " (" + skipped + " in the file aren't on your shelf)" : "") + ". Check any marked low-confidence under Fix info.", false);
+}
+
+/* ---------- series lookup ---------- */
+function posInt(n){ n = Number(n); return (isFinite(n) && n >= 1 && n <= 5000) ? Math.round(n) : null; }
+function cap(s,n){ return typeof s === "string" ? s.replace(/\s+/g," ").trim().slice(0,n) : ""; }
+function pending(){ return Object.keys(S.series).filter(function(k){ var d=S.series[k]; return !d.hidden && !(d.info && d.info.at); }); }
+function renderLookupBar(){
+  var el = document.getElementById("lookupBar");
+  var n = pending().length;
+  document.getElementById("barToggle").textContent = S.meta.noBanner ? "Show the \u201cno info yet\u201d banner" : "Hide the \u201cno info yet\u201d banner";
+  if(S.meta.noBanner && !lookup.running){ el.innerHTML = ""; return; }
+  if(lookup.running){ el.innerHTML = '<div class="msg" role="status">Looking up series info\u2026 '+esc(lookup.progress||"")+'</div>'; return; }
+  el.innerHTML = n ? '<div class="msg">'+n+' series ha'+(n===1?'s':'ve')+' no info yet. Looking them up sends only the series names to AniList. <button type="button" class="btn small" data-lookupall="1">Look up now</button></div>' : "";
+}
+var ANI_QUERY = "query ($search: String) { Page(perPage: 6) { media(search: $search, type: MANGA, sort: SEARCH_MATCH) { id siteUrl format status volumes description(asHtml: false) title { romaji english } synonyms } } }";
+var ANI_STATUS = { FINISHED:"finished", RELEASING:"ongoing", HIATUS:"hiatus", NOT_YET_RELEASED:"announced", CANCELLED:"finished" };
+function sleep(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
+function normS(s){ return String(s||"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim(); }
+function simil(a,b){
+  a = normS(a); b = normS(b); if(!a || !b) return 0; if(a === b) return 1;
+  var m = a.length, n = b.length, prev = [], cur = [], i, j;
+  for(j=0;j<=n;j++) prev[j] = j;
+  for(i=1;i<=m;i++){ cur = [i]; for(j=1;j<=n;j++) cur[j] = Math.min(prev[j]+1, cur[j-1]+1, prev[j-1] + (a[i-1] === b[j-1] ? 0 : 1)); prev = cur; }
+  return 1 - prev[n] / Math.max(m,n);
+}
+function scoreMedia(q, md){
+  var names = [md.title && md.title.english, md.title && md.title.romaji].concat(md.synonyms || []).filter(Boolean);
+  return names.reduce(function(best,nm){ return Math.max(best, simil(q,nm)); }, 0);
+}
+function tidyDesc(t){
+  t = String(t||"").replace(/<[^>]+>/g," ").replace(/\s+/g," ").trim();
+  if(t.length <= 280) return t;
+  var cut = t.slice(0,280), stop = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("! "), cut.lastIndexOf("? "));
+  return stop > 120 ? cut.slice(0, stop+1) : cut.slice(0, cut.lastIndexOf(" ")) + "…";
+}
+async function aniSearch(name){
+  for(var tries=0; tries<3; tries++){
+    var r;
+    try{ r = await fetch("https://graphql.anilist.co", { method:"POST", headers:{ "Content-Type":"application/json", "Accept":"application/json" }, body:JSON.stringify({ query:ANI_QUERY, variables:{ search:name } }) }); }
+    catch(e){
+      if(tries >= 1) throw { code:"network" };
+      lookup.progress = "AniList didn\u2019t answer, waiting 20s\u2026"; renderLookupBar(); await sleep(20000); continue;
+    }
+    if(r.status === 429){ var w = Math.min(60, parseInt(r.headers.get("Retry-After") || "30", 10) || 30); lookup.progress = "waiting " + w + "s for AniList…"; renderLookupBar(); await sleep((w+1)*1000); continue; }
+    if(!r.ok) throw { code:"http", status:r.status };
+    var j = await r.json();
+    return (j && j.data && j.data.Page && j.data.Page.media) || [];
+  }
+  throw { code:"rate_limited" };
+}
+async function lookupSeries(key){
+  var doc = S.series[key]; if(!doc) return "skip";
+  var old = doc.info || {}, q = old.q || doc.name;
+  var media = await aniSearch(q);
+  var user = old.user || {};
+  if(!media.length && (old.matched || old.count || old.desc)){
+    old.at = new Date().toISOString(); doc.info = old; saveSeries(key);
+    return "ok";
+  }
+  var info = { q:old.q||"", at:new Date().toISOString(), user:user, nf:!media.length };
+  if(media.length){
+    var best = media.slice().sort(function(a,b){ return scoreMedia(q,b) - scoreMedia(q,a); })[0], sc = scoreMedia(q,best);
+    info.matched = cap((best.title && (best.title.english || best.title.romaji)) || "",120);
+    info.orig = posInt(best.volumes) || old.orig || null; info.en = old.en || null;
+    info.count = info.en || info.orig || null;
+    info.status = user.status ? old.status : (ANI_STATUS[best.status] || "");
+    info.desc = user.desc ? old.desc : cap(tidyDesc(best.description),400);
+    info.upcoming = old.upcoming || "";
+    info.conf = sc >= 0.85 ? "high" : sc >= 0.6 ? "medium" : "low";
+    info.sources = (typeof best.siteUrl === "string" && best.siteUrl.indexOf("https://") === 0) ? [{ title:"AniList", url:best.siteUrl }] : [];
+    (old.sources || []).forEach(function(s){ if(info.sources.length < 4 && s && s.url && s.title !== "AniList" && !info.sources.some(function(x){ return x.url === s.url; })) info.sources.push(s); });
+  }else{
+    info.status = user.status ? old.status : ""; info.desc = user.desc ? old.desc : "";
+  }
+  doc.info = info;
+  applyTitle(doc, info);
+  saveSeries(key);
+  return "ok";
+}
+async function runLookups(keys){
+  if(lookup.running || !keys.length) return;
+  lookup.running = true; var done = 0, stopped = "";
+  for(var n=0; n<keys.length; n++){
+    var k = keys[n]; lookup.current = k; lookup.progress = (n+1)+" of "+keys.length+": "+(S.series[k]?S.series[k].name:"");
+    renderLookupBar(); if(!document.querySelector("details.fix[open]")) render();
+    try{ await lookupSeries(k); done++; }
+    catch(e){
+      var c = e && e.code;
+      if(c === "network"){ stopped = "Couldn\u2019t reach AniList after "+done+" series. Check your connection and press Look up now to carry on."; break; }
+      if(c === "rate_limited"){ stopped = "AniList asked us to slow down after "+done+" series. Try again in a minute; the rest are still waiting."; break; }
+    }
+    if(n < keys.length-1) await sleep(1000);
+  }
+  lookup.running = false; lookup.current = "";
+  render();
+  showNotice(stopped || ("Looked up "+done+" of "+keys.length+" series. Check anything that looks off under \u201cFix info\u201d."), !!stopped);
+}
+function saveInfoEdits(key){
+  var doc = S.series[key]; if(!doc) return;
+  var i = doc.info || (doc.info = { q:"", at:"", user:{}, nf:false });
+  i.user = i.user || {};
+  var st = document.getElementById("st-"+key).value, ds = cap(document.getElementById("ds-"+key).value,400);
+  var ti = cap(document.getElementById("ti-"+key).value,120);
+  if(ti && ti !== dname(doc)){ if(ti === doc.name) delete doc.title; else doc.title = ti; doc.titleUser = true; }
+  if(st !== (i.status||"")){ i.status = st; i.user.status = true; }
+  if(ds !== (i.desc||"")){ i.desc = ds; i.user.desc = true; }
+  i.nf = false;
+  saveSeries(key); render(); keepScroll();
+}
+
+/* ---------- boot ---------- */
+async function boot(){
+  setStatus("Loading your shelf\u2026");
+  var attempt = 0, loaded = false, lastErr = "";
+  if(!ghToken()){ store = null; setStatus(""); render(); showSetup(""); return; }
+  while(attempt < 3 && !loaded){
+    attempt++;
+    try{
+      store = githubStore(ghRepo(), ghToken());
+      var all = await store.load();
+      S = { series:{}, meta:{ unmatched:[], dismissed:[], aliases:{}, lastImport:"", lastCount:0 } };
+      Object.keys(all).forEach(function(id){
+        if(id === "meta"){
+          var m = all[id] || {};
+          S.meta = { unmatched:m.unmatched||[], dismissed:m.dismissed||[], aliases:m.aliases||{}, lastImport:m.lastImport||"", lastCount:m.lastCount||0, noBanner:!!m.noBanner, lastBackup:m.lastBackup||"", sort:m.sort||"recent", view:m.view||"compact", claudeLookup:!!m.claudeLookup };
+        }else if(id.indexOf("s_") === 0){
+          var d = all[id]; if(d && d.name){ d.vols = d.vols || {}; S.series[id.slice(2)] = d; }
+        }
+      });
+      loaded = true;
+    }catch(e){ lastErr = (e && e.message) ? e.message : "read failed"; if(e && e.code === "auth") attempt = 99; else await new Promise(function(r){ setTimeout(r, 1500*attempt); }); }
+  }
+  setStatus("");
+  var cr = document.getElementById("connRepo"); if(cr && loaded){ cr.textContent = ghRepo(); document.getElementById("connSec").hidden = false; }
+  ui.view = S.meta.view || "compact";
+  render();
+  if(!loaded){
+    store = null;
+    var n = document.getElementById("notice");
+    n.innerHTML = '<div class="msg warn" role="alert">Couldn\u2019t load your saved shelf' + (lastErr ? ' (' + esc(lastErr) + ')' : '') + '. Importing is switched off until it loads, so nothing gets overwritten. <button type="button" class="btn small" data-retry="1">Try again</button> <button type="button" class="btn small" data-signout="1">Change token</button></div>';
+  }
+}
+store = null;
+boot();
+})();
+</script>
+</body>
+</html>
