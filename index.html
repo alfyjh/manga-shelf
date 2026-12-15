@@ -298,6 +298,7 @@ details[open] summary{margin-bottom:10px}
       <li>Press Import series info and choose that file.</li>
     </ol>
     <p class="hint">AniList has the original volume count and status, but not English release counts or dates. Correct anything under Fix info on a card.</p>
+    <div class="row" style="border-top:0"><button type="button" class="btn small" id="chkVols" data-checkvols="1">Check for new volumes</button><span class="muted" style="font-size:12px" id="chkMsg">Starts the volume-count job in your data repo (MangaUpdates), then refreshes your shelf. Takes a few minutes. It also runs by itself every Monday. Your token needs the Actions permission set to Read and write.</span></div>
     <div class="row" style="border-top:0"><button type="button" class="btn small" data-lookupevery="1">Look up every series again</button><span class="muted" style="font-size:12px">Refreshes status, descriptions and titles. Anything you fixed by hand is kept. Takes about a second per series.</span></div>
     <div class="row" style="border-top:0"><button type="button" class="btn small" id="barToggle" data-togglebar="1">Hide the \u201cno info yet\u201d banner</button></div>
   </details>
@@ -492,6 +493,7 @@ function githubStore(repo, token){
   document.addEventListener("visibilitychange", function(){ if(document.visibilityState === "hidden" && Object.keys(dirty).length && !running){ if(timer){ clearTimeout(timer); timer = null; } run(); } });
   return {
     mode:"github", async:true,
+    idle:function(){ return !running && !timer && !Object.keys(dirty).length; },
     load:async function(){ all = await pull(); return JSON.parse(JSON.stringify(all)); },
     save:function(id,obj){ all[id] = JSON.parse(JSON.stringify(obj)); dirty[id] = all[id]; schedule(); return Promise.resolve(); },
     del:function(id){ delete all[id]; dirty[id] = null; schedule(); return Promise.resolve(); }
@@ -1263,6 +1265,7 @@ document.addEventListener("click", function(e){
   scrollY = window.scrollY;
   if(b.dataset.tomanga){ var tu=S.meta.unmatched[parseInt(b.dataset.tomanga,10)]; if(tu){ tu.k="manga"; saveMeta(); render(); keepScroll(); showNotice("Moved \u201c"+tu.t+"\u201d to the Manga tab, under \u201cManga volumes to place\u201d.", false); } return; }
   if(b.dataset.togglebar){ S.meta.noBanner = !S.meta.noBanner; saveMeta(); renderLookupBar(); return; }
+  if(b.dataset.checkvols){ checkVolumes(); return; }
   if(b.dataset.lookupevery){ runLookups(Object.keys(S.series).filter(function(k){ var d=S.series[k]; return !d.hidden && kindOf(d) !== "comic"; })); return; }
   if(b.dataset.lookupall){ runLookups(pending()); return; }
   if(b.dataset.lookup){
@@ -1484,6 +1487,44 @@ async function doRestore(){
   tasks.push(saveMeta());
   await Promise.all(tasks);
   showNotice("Restored "+Object.keys(S.series).length+" series from the backup.", false);
+}
+
+/* ---------- check for new volumes: runs the weekly job on GitHub, then reloads ---------- */
+var chk = { running:false };
+function chkSay(t){ var m = document.getElementById("chkMsg"); if(m) m.textContent = t; }
+async function waitIdle(ms){ var t0 = Date.now(); while(store && store.idle && !store.idle() && Date.now() - t0 < ms) await sleep(500); return !store || !store.idle || store.idle(); }
+async function checkVolumes(){
+  if(chk.running) return;
+  if(!store || !store.idle){ chkSay("Your shelf hasn\u2019t loaded yet."); return; }
+  chk.running = true; var btn = document.getElementById("chkVols"); if(btn) btn.disabled = true;
+  var repo = ghRepo(), tok = ghToken(), wf = "/actions/workflows/update-counts.yml";
+  try{
+    chkSay("Saving your changes first\u2026");
+    if(!(await waitIdle(30000))){ chkSay("Couldn\u2019t save your latest changes, so I haven\u2019t started the check. Try again in a moment."); return; }
+    var before = 0;
+    var r0 = await ghFetch(repo, tok, wf + "/runs?per_page=1");
+    if(r0.ok){ var j0 = await r0.json(); before = (j0.workflow_runs && j0.workflow_runs[0] && j0.workflow_runs[0].id) || 0; }
+    var rd = await ghFetch(repo, tok, wf + "/dispatches", { method:"POST", body:JSON.stringify({ ref:"main" }) });
+    if(!rd.ok){ chkSay(rd.status === 403 || rd.status === 404 || rd.status === 401 ? "GitHub wouldn\u2019t start the job. Your token needs Actions set to Read and write: GitHub, Settings, Developer settings, your token, Permissions." : "GitHub said " + rd.status + " when starting the job."); return; }
+    chkSay("Started. Waiting for GitHub to run it\u2026");
+    var runId = 0, t0 = Date.now(), done = false;
+    while(Date.now() - t0 < 6*60*1000){
+      await sleep(6000);
+      var rr = await ghFetch(repo, tok, wf + "/runs?per_page=1");
+      if(!rr.ok) continue;
+      var run = ((await rr.json()).workflow_runs || [])[0];
+      if(!run || run.id === before) { chkSay("Waiting for the job to start\u2026"); continue; }
+      runId = run.id;
+      if(run.status === "completed"){ done = true; if(run.conclusion !== "success"){ chkSay("The job finished with \u201c" + run.conclusion + "\u201d, so nothing was changed. Check the Actions tab in your data repo."); return; } break; }
+      chkSay("Checking series\u2026 " + Math.round((Date.now() - t0)/1000) + "s");
+    }
+    if(!done){ chkSay("The job is taking longer than expected. It will still finish; reload the page later to see the result."); return; }
+    chkSay("Done. Refreshing your shelf\u2026");
+    await waitIdle(30000);
+    await boot();
+    chkSay("Checked just now. Series with a newer count or status were updated.");
+  }catch(e){ chkSay("Couldn\u2019t reach GitHub. Check your connection and try again."); }
+  finally{ chk.running = false; var b2 = document.getElementById("chkVols"); if(b2) b2.disabled = false; }
 }
 
 /* ---------- series info file (from lookup_series.py) ---------- */
