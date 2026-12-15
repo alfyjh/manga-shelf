@@ -278,6 +278,8 @@ details[open] summary{margin-bottom:10px}
   body{padding-bottom:calc(66px + var(--safe-b))}
   #kinds,#shopBtn,.top .bar{display:none}
 }
+.cov{width:48px;height:68px;object-fit:cover;border-radius:5px;background:var(--line);flex:none;box-shadow:0 1px 3px rgba(0,0,0,.25);margin-right:2px}
+.card[data-level="titles"] .cov{width:34px;height:48px}
 .ctl{display:contents}
 @media (max-width:700px){
   /* filter tabs: one full-width grid */
@@ -292,6 +294,8 @@ details[open] summary{margin-bottom:10px}
   .ctl .vtog button{flex:1;padding:8px 6px}
   /* series cards: chevron, then the title (wrapping if needed), then rating and counts under the title */
   .head-row{align-items:flex-start}
+  .cov{width:42px;height:60px}
+  .card[data-level="titles"] .cov{width:32px;height:46px}
   .card.fav .head-row{padding-right:34px}
   .card-toggle{display:grid;grid-template-columns:16px minmax(0,1fr) auto;column-gap:8px;row-gap:3px;align-items:start}
   .card-toggle .chev{grid-column:1;grid-row:1;margin-top:5px;width:16px}
@@ -448,6 +452,7 @@ var S = { series:{}, meta:{ unmatched:[], dismissed:[], aliases:{}, lastImport:"
 var store = null;
 
 
+function coverImg(d){ var c = d.info && safeCover(d.info.cover); return c ? '<img class="cov" src="'+esc(c)+'" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.remove()">' : ''; }
 function dname(d){ return d.title || d.name; }
 function applyTitle(doc, info){ if(!doc.titleUser && info && info.conf !== "low" && info.matched && info.matched !== doc.name) doc.title = info.matched; }
 function effTotal(doc){
@@ -991,7 +996,7 @@ function card(x){
   var open = !!ui.open[key];
   var level = open ? "full" : (ui.view === "titles" ? "titles" : "compact");
   return '<article class="card'+(d.fav?' fav':'')+'" data-key="'+esc(key)+'" data-level="'+level+'">'+
-    '<div class="head-row"><h3 class="card-head"><button type="button" class="card-toggle" data-toggle="'+esc(key)+'" aria-expanded="'+open+'" aria-controls="body-'+esc(key)+'"><span class="chev" aria-hidden="true">\u25B8</span><span class="nm">'+esc(dname(d))+'</span>'+(a.last?'<span class="lastr" role="img" aria-label="Last rated: volume '+esc(uLabel(d,a.last.vol))+', '+fmtRate(a.last.r)+' out of 5"><span class="star" aria-hidden="true">\u2605</span>'+fmtRate(a.last.r)+'<small aria-hidden="true">Vol '+esc(uLabel(d,a.last.vol))+'</small></span>':'')+'<span class="counts">'+a.read+(unitTotal(d)?' of '+unitTotal(d):(a.floor?' of '+a.floor+'+':''))+(perOf(d)>1?' books':'')+' read<span class="ownpart"> · '+a.owned+' owned</span></span></button></h3>'+pinBtn(key,d)+'</div>'+
+    '<div class="head-row">'+coverImg(d)+'<h3 class="card-head"><button type="button" class="card-toggle" data-toggle="'+esc(key)+'" aria-expanded="'+open+'" aria-controls="body-'+esc(key)+'"><span class="chev" aria-hidden="true">\u25B8</span><span class="nm">'+esc(dname(d))+'</span>'+(a.last?'<span class="lastr" role="img" aria-label="Last rated: volume '+esc(uLabel(d,a.last.vol))+', '+fmtRate(a.last.r)+' out of 5"><span class="star" aria-hidden="true">\u2605</span>'+fmtRate(a.last.r)+'<small aria-hidden="true">Vol '+esc(uLabel(d,a.last.vol))+'</small></span>':'')+'<span class="counts">'+a.read+(unitTotal(d)?' of '+unitTotal(d):(a.floor?' of '+a.floor+'+':''))+(perOf(d)>1?' books':'')+' read<span class="ownpart"> · '+a.owned+' owned</span></span></button></h3>'+pinBtn(key,d)+'</div>'+
     '<div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+(effTotal(d)?pct:0)+'" aria-label="Read progress"><i style="width:'+(effTotal(d)?pct:0)+'%"></i></div>'+
     (parts.length ? '<div class="next">'+parts.join("")+'</div>' : '')+
     '<div class="shelf'+(open?'':' compact')+'">'+cells.join("")+'</div>'+
@@ -1675,7 +1680,7 @@ function renderLookupBar(){
   if(lookup.running){ el.innerHTML = '<div class="msg" role="status">Looking up series info\u2026 '+esc(lookup.progress||"")+'</div>'; return; }
   el.innerHTML = n ? '<div class="msg">'+n+' series ha'+(n===1?'s':'ve')+' no info yet. Looking them up sends only the series names to AniList. <button type="button" class="btn small" data-lookupall="1">Look up now</button></div>' : "";
 }
-var ANI_QUERY = "query ($search: String) { Page(perPage: 6) { media(search: $search, type: MANGA, sort: SEARCH_MATCH) { id siteUrl format status volumes description(asHtml: false) title { romaji english } synonyms } } }";
+var ANI_QUERY = "query ($search: String) { Page(perPage: 6) { media(search: $search, type: MANGA, sort: SEARCH_MATCH) { id siteUrl format status volumes description(asHtml: false) coverImage { large } title { romaji english } synonyms } } }";
 var ANI_STATUS = { FINISHED:"finished", RELEASING:"ongoing", HIATUS:"hiatus", NOT_YET_RELEASED:"announced", CANCELLED:"finished" };
 function sleep(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
 function normS(s){ return String(s||"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim(); }
@@ -1695,6 +1700,48 @@ function tidyDesc(t){
   if(t.length <= 280) return t;
   var cut = t.slice(0,280), stop = Math.max(cut.lastIndexOf(". "), cut.lastIndexOf("! "), cut.lastIndexOf("? "));
   return stop > 120 ? cut.slice(0, stop+1) : cut.slice(0, cut.lastIndexOf(" ")) + "…";
+}
+function safeCover(u){ return (typeof u === "string" && /^https:\/\/[a-z0-9.-]*anilist\.co\//i.test(u) && u.length < 300) ? u : ""; }
+var coverJob = false;
+/* one request can carry several searches (aliases), so a whole shelf is a handful of calls */
+async function aniMany(names){
+  var vars = {}, decl = [], body = [];
+  names.forEach(function(nm,i){ vars["s"+i] = nm; decl.push("$s"+i+":String"); body.push("r"+i+": Page(perPage:6){ media(search:$s"+i+", type:MANGA, sort:SEARCH_MATCH){ id siteUrl volumes coverImage { large } title { romaji english } synonyms } }"); });
+  var q = "query(" + decl.join(",") + "){ " + body.join(" ") + " }";
+  for(var tries=0; tries<4; tries++){
+    var r;
+    try{ r = await fetch("https://graphql.anilist.co", { method:"POST", headers:{ "Content-Type":"application/json", "Accept":"application/json" }, body:JSON.stringify({ query:q, variables:vars }) }); }
+    catch(e){ await sleep(26000); continue; }
+    if(r.status === 429){ await sleep((Math.min(60, parseInt(r.headers.get("Retry-After") || "30", 10) || 30) + 1) * 1000); continue; }
+    if(!r.ok) throw { code:"http", status:r.status };
+    var j = await r.json(), d = (j && j.data) || {};
+    return names.map(function(_,i){ return (d["r"+i] && d["r"+i].media) || []; });
+  }
+  throw { code:"network" };
+}
+async function backfillCovers(){
+  if(coverJob || !store) return;
+  var keys = Object.keys(S.series).filter(function(k){ var d = S.series[k], i = d.info; return !d.hidden && i && !i.nf && !i.cover && !i.coverAt && kindOf(d) !== "comic"; });
+  if(!keys.length) return;
+  coverJob = true;
+  try{
+    for(var n=0; n<keys.length; n+=6){
+      var chunk = keys.slice(n, n+6);
+      var qs = chunk.map(function(k){ var i = S.series[k].info; return i.q || S.series[k].name; });
+      var res; try{ res = await aniMany(qs); }catch(e){ break; }
+      chunk.forEach(function(k,ix){
+        var d = S.series[k]; if(!d) return;
+        var i = d.info, media = res[ix] || [], q = qs[ix];
+        var fit = function(m){ return Math.max(scoreMedia(q,m), i.matched ? scoreMedia(i.matched,m) : 0); };
+        var best = media.slice().sort(function(a,b){ return fit(b) - fit(a); })[0];
+        i.coverAt = new Date().toISOString();
+        if(best && fit(best) >= 0.6){ var c = safeCover(best.coverImage && best.coverImage.large); if(c) i.cover = c; }
+        saveSeries(k);
+        if(i.cover) refreshCard(k);
+      });
+      await sleep(4000);
+    }
+  }finally{ coverJob = false; }
 }
 async function aniSearch(name){
   for(var tries=0; tries<3; tries++){
@@ -1728,6 +1775,7 @@ async function lookupSeries(key){
     info.count = info.en || info.orig || null;
     info.status = user.status ? old.status : (ANI_STATUS[best.status] || "");
     info.desc = user.desc ? old.desc : cap(tidyDesc(best.description),400);
+    info.cover = safeCover(best.coverImage && best.coverImage.large) || old.cover || "";
     info.upcoming = old.upcoming || "";
     info.conf = sc >= 0.85 ? "high" : sc >= 0.6 ? "medium" : "low";
     info.sources = (typeof best.siteUrl === "string" && best.siteUrl.indexOf("https://") === 0) ? [{ title:"AniList", url:best.siteUrl }] : [];
@@ -1800,6 +1848,7 @@ async function boot(){
   var cr = document.getElementById("connRepo"); if(cr && loaded){ cr.textContent = ghRepo(); document.getElementById("connSec").hidden = false; }
   ui.view = S.meta.view || "compact";
   render();
+  if(loaded) backfillCovers();
   if(!loaded){
     store = null;
     var n = document.getElementById("notice");
