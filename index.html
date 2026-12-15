@@ -284,6 +284,11 @@ details[open] summary{margin-bottom:10px}
 body.ro .vol,body.ro .pin{pointer-events:none}
 body.ro :is(button,label.btn,label.sheet-item,select,input,textarea):not(.vol):not(.pin):not([data-kind],[data-tab],[data-shop],[data-toggle],[data-filter],[data-sheetclose],[data-retry],[data-signout],[data-reconnect],#q){pointer-events:none;opacity:.5}
 .ctl{display:contents}
+#ptr{position:fixed;top:calc(8px + var(--safe-t));left:50%;z-index:70;transform:translate(-50%,-80px);opacity:0;pointer-events:none;background:var(--surface);color:var(--ink);
+  border:1px solid var(--line);border-radius:999px;padding:8px 16px;font-size:13px;font-weight:600;box-shadow:0 4px 14px rgba(0,0,0,.2);white-space:nowrap}
+#ptr[data-s="busy"]::before{content:"";display:inline-block;width:12px;height:12px;margin-right:8px;vertical-align:-2px;border:2px solid var(--line);border-top-color:var(--read);border-radius:50%;animation:ptrspin .8s linear infinite}
+@keyframes ptrspin{to{transform:rotate(360deg)}}
+html{overscroll-behavior-y:none}
 @media (max-width:700px){
   /* filter tabs: one full-width grid */
   .bar>.tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:100%;flex:1 1 100%}
@@ -336,6 +341,7 @@ body.ro :is(button,label.btn,label.sheet-item,select,input,textarea):not(.vol):n
   <div class="seg" id="kinds" role="group" aria-label="Library"></div>
   <div id="notice"></div>
   <div id="roBar"></div>
+  <div id="ptr" aria-hidden="true"></div>
   <section class="stats" id="stats" aria-label="Summary"></section>
   <div id="lookupBar"></div>
   <section id="shop" class="shop" hidden aria-label="Shopping list"></section>
@@ -543,8 +549,12 @@ function dataToState(all){
     }
   });
 }
+/* changes that haven't reached GitHub yet are kept on this device, so closing the app or losing signal can't lose them */
+function queueRead(repo){ try{ var q = JSON.parse(localStorage.getItem("ms-queue") || "null"); return (q && q.repo === repo && q.dirty && typeof q.dirty === "object") ? q.dirty : {}; }catch(e){ return {}; } }
+function queueWrite(repo, d){ try{ if(Object.keys(d).length) localStorage.setItem("ms-queue", JSON.stringify({ repo:repo, dirty:d })); else localStorage.removeItem("ms-queue"); }catch(e){} }
 function githubStore(repo, token){
-  var all = {}, sha = null, dirty = {}, timer = null, running = false, failed = 0;
+  var all = {}, sha = null, dirty = {}, inflight = {}, timer = null, running = false, failed = 0, dead = false;
+  var api = { mode:"github", async:true, onRecovered:null };
   async function pull(){
     var r = await ghFetch(repo, token, "/contents/data.json");
     if(r.status === 404){
@@ -561,52 +571,63 @@ function githubStore(repo, token){
     sha = j.sha; return JSON.parse(b64dec(j.content) || "{}");
   }
   function applyDirty(base, d){ Object.keys(d).forEach(function(id){ if(d[id] === null) delete base[id]; else base[id] = d[id]; }); return base; }
+  function pendingAll(){ return Object.assign({}, inflight, dirty); }
+  function persistQueue(){ queueWrite(repo, pendingAll()); }
+  function replayQueue(){
+    var q = queueRead(repo), ids = Object.keys(q);
+    ids.forEach(function(id){ if(q[id] === null){ delete all[id]; dirty[id] = null; } else { all[id] = q[id]; dirty[id] = q[id]; } });
+    if(ids.length) schedule();
+  }
   async function flush(){
-    var snap = dirty; dirty = {};
-    if(!Object.keys(snap).length) return;
+    inflight = dirty; dirty = {};
+    var snap = inflight;
+    if(!Object.keys(snap).length){ inflight = {}; return; }
     try{
       for(var attempt=0; attempt<3; attempt++){
         var body = { message:"Update shelf " + new Date().toISOString().slice(0,16).replace("T"," "), content:b64enc(JSON.stringify(all)) };
         if(sha) body.sha = sha;
         var r = await ghFetch(repo, token, "/contents/data.json", { method:"PUT", body:JSON.stringify(body) });
-        if(r.ok){ sha = (await r.json()).content.sha; cacheWrite(repo, all); return; }
-        if(r.status === 409 || r.status === 422){ all = applyDirty(await pull(), snap); continue; }
+        if(r.ok){ sha = (await r.json()).content.sha; inflight = {}; persistQueue(); cacheWrite(repo, all); return; }
+        if(r.status === 409 || r.status === 422){ all = applyDirty(await pull(), pendingAll()); continue; }
         throw ghErr(r, "Couldn't save");
       }
       throw new Error("Couldn't save: data.json keeps changing elsewhere");
     }catch(e){
       Object.keys(snap).forEach(function(id){ if(!(id in dirty)) dirty[id] = snap[id]; });
+      inflight = {}; persistQueue();
       throw e;
     }
   }
   async function run(){
-    if(running){ return; }
+    if(running || dead){ return; }
     running = true;
     try{
-      while(Object.keys(dirty).length){
+      while(Object.keys(dirty).length && !dead){
         setStatus("Saving to GitHub…");
-        try{ await flush(); failed = 0; }
+        try{ var was = failed; await flush(); failed = 0; if(was > 0 && api.onRecovered) api.onRecovered(); }
         catch(e){
           failed++;
-          if(e && e.code === "auth"){ setStatus("Couldn't save: GitHub rejected the token. Disconnect this device and reconnect."); return; }
-          setStatus("Couldn't save to GitHub (" + (e && e.message ? e.message : "offline") + "). Your changes are kept and it will retry.");
+          if(e && e.code === "auth"){ setStatus("Couldn't save: GitHub rejected the token. Your changes are kept on this device. Disconnect this device and reconnect."); return; }
+          var n = Object.keys(dirty).length;
+          setStatus("Offline or GitHub unreachable. " + n + " change" + (n === 1 ? "" : "s") + " saved on this device; they'll sync when you're back online.");
           timer = setTimeout(function(){ timer = null; run(); }, Math.min(30000, 4000 * failed));
           return;
         }
       }
-      setStatus("Saved to GitHub");
+      if(!dead) setStatus("Saved to GitHub");
     }finally{ running = false; }
   }
-  function schedule(){ if(timer) clearTimeout(timer); setStatus("Saving…"); timer = setTimeout(function(){ timer = null; run(); }, 900); }
-  window.addEventListener("beforeunload", function(ev){ if(Object.keys(dirty).length || running){ ev.preventDefault(); ev.returnValue = ""; } });
-  document.addEventListener("visibilitychange", function(){ if(document.visibilityState === "hidden" && Object.keys(dirty).length && !running){ if(timer){ clearTimeout(timer); timer = null; } run(); } });
-  return {
-    mode:"github", async:true,
-    idle:function(){ return !running && !timer && !Object.keys(dirty).length; },
-    load:async function(){ all = await pull(); cacheWrite(repo, all); return JSON.parse(JSON.stringify(all)); },
-    save:function(id,obj){ all[id] = JSON.parse(JSON.stringify(obj)); dirty[id] = all[id]; schedule(); return Promise.resolve(); },
-    del:function(id){ delete all[id]; dirty[id] = null; schedule(); return Promise.resolve(); }
-  };
+  function schedule(){ if(dead) return; if(timer) clearTimeout(timer); setStatus("Saving…"); timer = setTimeout(function(){ timer = null; run(); }, 900); }
+  function onVis(){ if(document.visibilityState === "hidden" && Object.keys(dirty).length && !running && !dead){ if(timer){ clearTimeout(timer); timer = null; } run(); } }
+  document.addEventListener("visibilitychange", onVis);
+  api.idle = function(){ return !running && !timer && !Object.keys(dirty).length && !Object.keys(inflight).length; };
+  api.pending = function(){ return Object.keys(pendingAll()).length; };
+  api.dispose = function(){ dead = true; if(timer){ clearTimeout(timer); timer = null; } document.removeEventListener("visibilitychange", onVis); };
+  api.load = async function(){ all = await pull(); replayQueue(); cacheWrite(repo, all); return JSON.parse(JSON.stringify(all)); };
+  api.preload = function(data){ all = JSON.parse(JSON.stringify(data || {})); replayQueue(); return JSON.parse(JSON.stringify(all)); };
+  api.save = function(id,obj){ all[id] = JSON.parse(JSON.stringify(obj)); dirty[id] = all[id]; persistQueue(); schedule(); return Promise.resolve(); };
+  api.del = function(id){ delete all[id]; dirty[id] = null; persistQueue(); schedule(); return Promise.resolve(); };
+  return api;
 }
 var chain = Promise.resolve();
 function persist(fn){
@@ -1837,11 +1858,49 @@ function saveInfoEdits(key){
   saveSeries(key); render(); keepScroll();
 }
 
+/* ---------- pull down to refresh (installed app only; the browser has its own) ---------- */
+var ptr = { y0:0, dy:0, on:false, busy:false };
+function isStandalone(){ return (window.matchMedia && window.matchMedia("(display-mode: standalone)").matches) || window.navigator.standalone === true; }
+function ptrShow(dy, state, text){
+  var el = document.getElementById("ptr"); if(!el) return;
+  el.dataset.s = state; el.textContent = text;
+  el.style.transition = state === "pull" ? "none" : "transform .25s ease, opacity .25s ease";
+  el.style.opacity = dy > 8 || state === "busy" ? "1" : "0";
+  el.style.transform = "translate(-50%," + (Math.min(dy, 90) - 80) + "px)";
+}
+async function refreshShelf(){
+  if(ptr.busy) return; ptr.busy = true;
+  ptrShow(90, "busy", "Refreshing\u2026");
+  try{
+    if(navigator.onLine === false){ ptrShow(90, "busy", "You\u2019re offline"); await sleep(1200); return; }
+    if(store && store.idle && !store.idle()) await waitIdle(15000);
+    await boot();
+  }finally{ ptr.busy = false; ptrShow(0, "pull", ""); }
+}
+if(isStandalone()){
+  document.addEventListener("touchstart", function(e){
+    var open = document.getElementById("sheet").dataset.open === "true" || document.querySelector("#volMenu:not([hidden])");
+    ptr.on = !ptr.busy && !open && window.scrollY <= 0 && e.touches.length === 1 && !e.target.closest("input,textarea,select");
+    if(ptr.on){ ptr.y0 = e.touches[0].clientY; ptr.dy = 0; }
+  }, { passive:true });
+  document.addEventListener("touchmove", function(e){
+    if(!ptr.on) return;
+    var dy = e.touches[0].clientY - ptr.y0;
+    if(dy <= 0 || window.scrollY > 0){ ptr.dy = 0; ptrShow(0, "pull", ""); return; }
+    ptr.dy = dy * 0.55;
+    ptrShow(ptr.dy, "pull", ptr.dy > 52 ? "Release to refresh" : "Pull to refresh");
+  }, { passive:true });
+  document.addEventListener("touchend", function(){
+    if(!ptr.on) return; ptr.on = false;
+    if(ptr.dy > 52) refreshShelf(); else ptrShow(0, "pull", "");
+  }, { passive:true });
+}
+
 /* ---------- installable app: offline shell ---------- */
 if("serviceWorker" in navigator && location.protocol === "https:"){ window.addEventListener("load", function(){ navigator.serviceWorker.register("sw.js").catch(function(){}); }); }
 
 /* ---------- boot ---------- */
-var booted = false;
+var booted = false, offlineMode = false;
 function roBanner(cached, err, authFail){
   var when = cached ? new Date(cached.at).toLocaleString([], { day:"numeric", month:"short", hour:"2-digit", minute:"2-digit" }) : "";
   document.getElementById("roBar").innerHTML = '<div class="msg warn" role="status">Can\u2019t reach GitHub' + (err ? ' (' + esc(err) + ')' : '') + '. Showing your shelf as saved on ' + esc(when) + '. Editing is off until it reconnects. <button type="button" class="btn small" data-retry="1">Try again</button>' + (authFail ? ' <button type="button" class="btn small" data-signout="1">Change token</button>' : '') + '</div>';
@@ -1856,22 +1915,44 @@ async function boot(){
     var cr0 = document.getElementById("connRepo"); if(cr0){ cr0.textContent = ghRepo(); document.getElementById("connSec").hidden = false; }
     setStatus("Showing your saved shelf, updating from GitHub\u2026");
   }
+  var prev = store;
   while(attempt < 3 && !loaded){
     attempt++;
     try{
       store = githubStore(ghRepo(), ghToken());
+      store.onRecovered = function(){ if(offlineMode) boot(); };
       var all = await store.load();
       dataToState(all);
       loaded = true;
     }catch(e){ lastErr = (e && e.message) ? e.message : "read failed"; if(e && e.code === "auth"){ attempt = 99; authFail = true; } else if(cached){ attempt = 99; } else await new Promise(function(r){ setTimeout(r, 1500*attempt); }); }
   }
   setStatus("");
+  if(!loaded && booted){
+    if(store && store !== prev && store.dispose) store.dispose();
+    store = prev; setStatus("");
+    showNotice("Couldn\u2019t refresh" + (lastErr ? " (" + lastErr + ")" : "") + ". Showing what you already have.", true);
+    return;
+  }
   if(loaded){
-    booted = true; document.body.classList.remove("ro"); document.getElementById("roBar").innerHTML = "";
+    if(prev && prev !== store && prev.dispose) prev.dispose();
+    booted = true; offlineMode = false; document.body.classList.remove("ro"); document.getElementById("roBar").innerHTML = "";
     var cr = document.getElementById("connRepo"); if(cr){ cr.textContent = ghRepo(); document.getElementById("connSec").hidden = false; }
     ui.view = S.meta.view || "compact";
     render();
     backfillCovers();
+    return;
+  }
+  if(cached && !authFail){
+    // can't reach GitHub: keep working from the saved copy; changes are queued on this device and sync later
+    offlineMode = true; document.body.classList.remove("ro");
+    if(prev && prev.dispose) prev.dispose();
+    store = githubStore(ghRepo(), ghToken());
+    store.onRecovered = function(){ if(offlineMode) boot(); };
+    dataToState(store.preload(cached.data));
+    ui.view = S.meta.view || "compact"; render();
+    var n0 = store.pending();
+    setStatus(n0 ? n0 + " change" + (n0 === 1 ? "" : "s") + " saved on this device, waiting to sync." : "");
+    document.getElementById("roBar").innerHTML = '<div class="msg warn" role="status">Can\u2019t reach GitHub, so this is your shelf as saved on ' + esc(new Date(cached.at).toLocaleString([], { day:"numeric", month:"short", hour:"2-digit", minute:"2-digit" })) + '. You can keep editing. Changes are saved on this device and sync when you\u2019re back online. <button type="button" class="btn small" data-retry="1">Try again</button></div>';
     return;
   }
   store = null;
@@ -1881,7 +1962,7 @@ async function boot(){
   var n = document.getElementById("notice");
   n.innerHTML = '<div class="msg warn" role="alert">Couldn\u2019t load your saved shelf' + (lastErr ? ' (' + esc(lastErr) + ')' : '') + '. Importing is switched off until it loads, so nothing gets overwritten. <button type="button" class="btn small" data-retry="1">Try again</button> <button type="button" class="btn small" data-signout="1">Change token</button></div>';
 }
-window.addEventListener("online", function(){ if(document.body.classList.contains("ro") && ghToken()) boot(); });
+window.addEventListener("online", function(){ if((document.body.classList.contains("ro") || offlineMode) && ghToken()) boot(); });
 store = null;
 boot();
 })();
