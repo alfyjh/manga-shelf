@@ -252,13 +252,13 @@ details[open] summary{margin-bottom:10px}
 .tabbar{position:fixed;left:0;right:0;bottom:0;z-index:40;grid-template-columns:repeat(5,1fr);
   padding:6px 4px calc(6px + var(--safe-b));background:color-mix(in srgb,var(--surface) 82%,transparent);
   -webkit-backdrop-filter:saturate(180%) blur(20px);backdrop-filter:saturate(180%) blur(20px);border-top:1px solid var(--line)}
-.tab{border:0;background:transparent;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:2px;
+.tbi{border:0;background:transparent;color:var(--muted);display:flex;flex-direction:column;align-items:center;gap:2px;
   padding:4px 2px;font:500 10px/1.2 var(--font-body);min-height:44px;cursor:pointer;position:relative;border-radius:8px}
-.tab svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
-.tab[aria-current="true"]{color:var(--read)}
-.tab:focus-visible{outline:2px solid var(--read);outline-offset:-2px}
-.tab .badge{position:absolute;top:1px;left:calc(50% + 6px);min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:#d33a2f;color:#fff;font:600 11px/17px var(--font-body);text-align:center;box-sizing:border-box}
-.tab .badge:empty{display:none}
+.tbi svg{width:25px;height:25px;fill:none;stroke:currentColor;stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round}
+.tbi[aria-current="true"]{color:var(--read)}
+.tbi:focus-visible{outline:2px solid var(--read);outline-offset:-2px}
+.tbi .badge{position:absolute;top:1px;left:calc(50% + 6px);min-width:17px;height:17px;padding:0 4px;border-radius:9px;background:#d33a2f;color:#fff;font:600 11px/17px var(--font-body);text-align:center;box-sizing:border-box}
+.tbi .badge:empty{display:none}
 .sheet{position:fixed;inset:0;z-index:60;align-items:flex-end}
 .sheet[data-open="true"]{display:flex}
 .sheet-bg{position:absolute;inset:0;background:rgba(10,12,22,.45)}
@@ -274,6 +274,28 @@ details[open] summary{margin-bottom:10px}
   .tabbar{display:grid}
   body{padding-bottom:calc(66px + var(--safe-b))}
   #kinds,#shopBtn,.top .bar{display:none}
+}
+.ctl{display:contents}
+@media (max-width:700px){
+  /* filter tabs: one full-width grid */
+  .bar>.tabs{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:8px;width:100%;flex:1 1 100%}
+  .bar>.tabs .tab{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:8px 4px;border-radius:12px;min-height:46px;font-size:14px;line-height:1.2;text-align:center}
+  .bar>.tabs .tab small{margin:0;font-size:12px}
+  /* search, sort and view each on their own full-width row */
+  .bar .search{flex:1 1 100%;min-width:0}
+  .ctl{display:flex;align-items:center;gap:10px;flex:1 1 100%}
+  .ctl .sortsel{flex:1;min-width:0}
+  .ctl .vtog{flex:1}
+  .ctl .vtog button{flex:1;padding:8px 6px}
+  /* series cards: chevron, then the title (wrapping if needed), then rating and counts under the title */
+  .head-row{align-items:flex-start}
+  .card.fav .head-row{padding-right:34px}
+  .card-toggle{display:grid;grid-template-columns:16px minmax(0,1fr) auto;column-gap:8px;row-gap:3px;align-items:start}
+  .card-toggle .chev{grid-column:1;grid-row:1;margin-top:5px;width:16px}
+  .card-toggle .nm{grid-column:2 / -1;grid-row:1;font-size:18px;overflow-wrap:anywhere}
+  .card-toggle .counts{grid-column:2;grid-row:2;margin-left:0;justify-self:start;white-space:normal}
+  .card-toggle .lastr{grid-column:2;grid-row:2;justify-self:start}
+  .card-toggle .lastr + .counts{grid-column:3;justify-self:end;white-space:nowrap}
 }
 @media (prefers-reduced-motion:no-preference){
   .sheet[data-open="true"] .sheet-panel{animation:sheetUp .22s ease-out}
@@ -396,11 +418,11 @@ details[open] summary{margin-bottom:10px}
 <datalist id="serList"></datalist>
 
 <nav class="tabbar" id="tabbar" aria-label="Main">
-  <button type="button" class="tab" data-tab="manga" aria-current="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h10a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h10"/></svg><span>Manga</span></button>
-  <button type="button" class="tab" data-tab="novel" aria-current="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5C5 4 8 4 12 6c4-2 7-2 9-.5V19c-2-1.5-5-1.5-9 .5-4-2-7-2-9-.5z"/><path d="M12 6v13.5"/></svg><span>Novels</span></button>
-  <button type="button" class="tab" data-tab="comic" aria-current="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H11l-4 4v-4H4z"/></svg><span>Comics</span></button>
-  <button type="button" class="tab" data-tab="shop" aria-current="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8h12l-1 12H7z"/><path d="M9 8V7a3 3 0 0 1 6 0v1"/></svg><span>Shopping</span><span class="badge" id="tabBadge" aria-hidden="true"></span></button>
-  <button type="button" class="tab" data-tab="more" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></svg><span>More</span></button>
+  <button type="button" class="tbi" data-tab="manga" aria-current="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h10a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h10"/></svg><span>Manga</span></button>
+  <button type="button" class="tbi" data-tab="novel" aria-current="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5C5 4 8 4 12 6c4-2 7-2 9-.5V19c-2-1.5-5-1.5-9 .5-4-2-7-2-9-.5z"/><path d="M12 6v13.5"/></svg><span>Novels</span></button>
+  <button type="button" class="tbi" data-tab="comic" aria-current="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H11l-4 4v-4H4z"/></svg><span>Comics</span></button>
+  <button type="button" class="tbi" data-tab="shop" aria-current="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 8h12l-1 12H7z"/><path d="M9 8V7a3 3 0 0 1 6 0v1"/></svg><span>Shopping</span><span class="badge" id="tabBadge" aria-hidden="true"></span></button>
+  <button type="button" class="tbi" data-tab="more" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.3"/><circle cx="12" cy="12" r="1.3"/><circle cx="19" cy="12" r="1.3"/></svg><span>More</span></button>
 </nav>
 <div class="sheet" id="sheet" role="dialog" aria-modal="true" aria-label="More" data-open="false">
   <div class="sheet-bg" data-sheetclose="1"></div>
@@ -900,7 +922,7 @@ function render(){
       '<span>Tap a volume to set whether you have read it and whether you own it.</span></div>';
     main.innerHTML =
       '<div class="bar"><div class="tabs">'+tabs+'</div></div>'+
-      '<div class="bar"><input class="search" id="q" type="search" placeholder="Search series" aria-label="Search series" value="'+esc(ui.q)+'"><label class="muted" for="sortSel" style="font-size:13px">Sort by</label><select id="sortSel" class="sortsel">'+SORTS.map(function(s){ return '<option value="'+s[0]+'"'+((S.meta.sort||"recent")===s[0]?' selected':'')+'>'+s[1]+'</option>'; }).join("")+'</select><span class="muted" style="font-size:13px">View</span><span class="vtog" role="group" aria-label="View">'+[["titles","Titles"],["compact","Compact"],["full","Full"]].map(function(o){ return '<button type="button" data-view="'+o[0]+'" aria-pressed="'+(ui.view===o[0])+'">'+o[1]+'</button>'; }).join("")+'</span></div>'+
+      '<div class="bar"><input class="search" id="q" type="search" placeholder="Search series" aria-label="Search series" value="'+esc(ui.q)+'"><span class="ctl"><label class="muted" for="sortSel" style="font-size:13px">Sort by</label><select id="sortSel" class="sortsel">'+SORTS.map(function(s){ return '<option value="'+s[0]+'"'+((S.meta.sort||"recent")===s[0]?' selected':'')+'>'+s[1]+'</option>'; }).join("")+'</select></span><span class="ctl"><span class="muted" style="font-size:13px">View</span><span class="vtog" role="group" aria-label="View">'+[["titles","Titles"],["compact","Compact"],["full","Full"]].map(function(o){ return '<button type="button" data-view="'+o[0]+'" aria-pressed="'+(ui.view===o[0])+'">'+o[1]+'</button>'; }).join("")+'</span></span></div>'+
       legend+
       '<div id="cards" style="display:flex;flex-direction:column;gap:14px">'+
       (shown.length ? shown.map(card).join("") : '<div class="drop"><p style="margin:0">Nothing here yet.</p></div>')+
