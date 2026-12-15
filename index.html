@@ -1073,8 +1073,8 @@ function card(x){
     '<div class="card-body" id="body-'+esc(key)+'"'+(open?'':' hidden')+'>'+
     infoBlock(key,d)+
     bulkRow(key,d)+
-    '<div class="card-foot"><label for="tot-'+esc(key)+'">Volumes out in English</label>'+
-    '<input id="tot-'+esc(key)+'" type="number" min="1" data-total="'+esc(key)+'" value="'+((d.totalPin&&d.total)||"")+'" placeholder="'+(effTotal(d)||"?")+'" title="Your English volume count. Leave empty to use the looked-up count. A number you type here is pinned and wins over the lookup.">'+
+    '<div class="card-foot"><label for="tot-'+esc(key)+'">Total volumes</label>'+
+    '<input id="tot-'+esc(key)+'" type="number" min="1" data-total="'+esc(key)+'" value="'+((d.totalPin&&d.total)||"")+'" placeholder="'+(effTotal(d)||"?")+'" title="Leave empty to use the looked-up count. A number you type here is pinned and wins over the lookup.">'+
     '<label for="per-'+esc(key)+'" title="For omnibus editions, such as 2 for books that each hold two volumes">Volumes per book</label>'+
     '<input id="per-'+esc(key)+'" type="number" min="1" max="20" data-per="'+esc(key)+'" value="'+(d.per>1?d.per:"")+'" placeholder="1">'+
     (d.per>1 ? '<label for="lastn-'+esc(key)+'" title="Needs a total. Use this when the last book holds a different number of volumes">Final book holds</label><input id="lastn-'+esc(key)+'" type="number" min="1" max="20" data-lastn="'+esc(key)+'" value="'+(d.lastN>0?d.lastN:"")+'" placeholder="'+perOf(d)+'">' : '')+
@@ -1129,7 +1129,6 @@ function infoBlock(key,d){
     if(i.status && STATUS[i.status]) pills.push('<span class="pill">'+STATUS[i.status]+(i.user&&i.user.status?' \u00b7 you set this':'')+'</span>');
     var E = enCount(d);
     if(E) pills.push('<span class="pill" style="font-weight:700">'+E+' in English'+(d.totalPin&&d.total?' \u00b7 you set this':'')+'</span>');
-    else if(i.orig) pills.push('<span class="pill" style="border-style:dashed">English count not set</span>');
     if(i.orig && i.orig !== E) pills.push('<span class="pill" style="opacity:.8">'+i.orig+' in the original (JP/KR)</span>');
     if(pills.length) out += '<div class="pills">'+pills.join("")+'</div>';
     if(d.totalPin && d.total && i.count && d.total !== i.count && perOf(d) === 1) out += '<p class="info-line" style="color:var(--danger)"><b>Pinned total:</b> you pinned '+d.total+' volumes, but the lookup says '+i.count+(i.status==='finished'?' (finished)':'')+'. Your number is being used. <button type="button" class="btn small" data-usecount="'+esc(key)+'">Use '+i.count+'</button></p>';
