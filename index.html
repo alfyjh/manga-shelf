@@ -313,7 +313,9 @@ body.ro :is(button,label.btn,label.sheet-item,select,input,textarea):not(.vol):n
   .add-panel .sheet-grab{display:block}
   .add-actions .btn{flex:1;min-height:44px}
 }
-body.addopen{overflow:hidden}
+body.locked{position:fixed;left:0;right:0;width:100%;overflow:hidden}
+.sheet-panel,.add-panel{overscroll-behavior:contain}
+.add-panel{max-height:88vh;overflow-y:auto}
 body.ro #fab{display:none}
 #undoBar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--tabbar-h,0px) + var(--safe-b) + 14px);z-index:80;display:flex;align-items:center;gap:14px;background:var(--ink);color:var(--bg);padding:10px 14px 10px 16px;border-radius:999px;box-shadow:0 6px 20px rgba(0,0,0,.35);font-size:14px;max-width:calc(100vw - 24px)}
 #undoBar[hidden]{display:none}
@@ -988,13 +990,23 @@ function updateTabbar(){
     if(id !== "more") t.setAttribute("aria-current", String(on));
   });
 }
+var scrollLockY = null;
+function lockScroll(){ if(scrollLockY !== null) return; scrollLockY = window.scrollY || 0; document.body.style.top = (-scrollLockY) + "px"; document.body.classList.add("locked"); }
+function unlockScroll(){
+  if(scrollLockY === null) return;
+  var open = document.getElementById("addSheet").dataset.open === "true" || document.getElementById("sheet").dataset.open === "true";
+  if(open) return;
+  var y = scrollLockY; scrollLockY = null;
+  document.body.classList.remove("locked"); document.body.style.top = "";
+  document.documentElement.style.scrollBehavior = "auto"; window.scrollTo(0, y); document.documentElement.style.scrollBehavior = "";
+}
 function openAdd(){
   var s = document.getElementById("addSheet"); closeSheet();
   document.getElementById("addKind").value = ui.kind || "manga";
-  s.dataset.open = "true"; document.body.classList.add("addopen");
+  s.dataset.open = "true"; lockScroll();
   setTimeout(function(){ document.getElementById("addName").focus(); }, 60);
 }
-function closeAdd(){ var s = document.getElementById("addSheet"); if(s.dataset.open !== "true") return; s.dataset.open = "false"; document.body.classList.remove("addopen"); }
+function closeAdd(){ var s = document.getElementById("addSheet"); if(s.dataset.open !== "true") return; s.dataset.open = "false"; document.body.classList.remove("addopen"); unlockScroll(); }
 function submitAdd(){
   var nm = document.getElementById("addName").value.trim().slice(0,150), tt = parseInt(document.getElementById("addTotal").value,10);
   var kind = document.getElementById("addKind").value, look = document.getElementById("addLookup").checked;
@@ -1014,27 +1026,40 @@ function submitAdd(){
 }
 document.addEventListener("submit", function(e){ if(e.target && e.target.id === "addForm"){ e.preventDefault(); submitAdd(); } });
 document.addEventListener("keydown", function(e){ if(e.key === "Escape") closeAdd(); });
-/* drag a bottom sheet down by its handle (or the heading) to close it, like a native sheet */
+/* drag a bottom sheet down to close it, like a native sheet: from the handle or heading at any time, or from anywhere once the sheet is scrolled to its top */
 (function(){
-  var drag = null;
-  function panelOf(t){ var p = t.closest && t.closest(".sheet-panel,.add-panel"); return p; }
-  document.addEventListener("touchstart", function(e){
-    if(window.innerWidth > 700 || e.touches.length !== 1) return;
-    var t = e.target; if(!(t.closest && t.closest(".sheet-grab,.add-panel h2"))) return;
-    var panel = panelOf(t); if(!panel) return;
-    drag = { panel:panel, y0:e.touches[0].clientY, t0:Date.now(), dy:0, bg:panel.parentNode.querySelector(".sheet-bg") };
+  var drag = null, pend = null;
+  function begin(panel, y, t){
+    drag = { panel:panel, y0:y, t0:t, dy:0, bg:panel.parentNode.querySelector(".sheet-bg") };
     panel.style.transition = "none"; if(drag.bg) drag.bg.style.transition = "none";
+  }
+  document.addEventListener("touchstart", function(e){
+    drag = null; pend = null;
+    if(window.innerWidth > 700 || e.touches.length !== 1) return;
+    var t = e.target, panel = t.closest && t.closest(".sheet-panel,.add-panel"); if(!panel) return;
+    var open = panel.closest(".sheet,.addsheet"); if(!open || open.dataset.open !== "true") return;
+    var y = e.touches[0].clientY;
+    if(t.closest(".sheet-grab,.add-panel h2")) begin(panel, y, Date.now());
+    else if(!t.closest("input,textarea,select")) pend = { panel:panel, y0:y, x0:e.touches[0].clientX, t0:Date.now() };
   }, { passive:true });
   document.addEventListener("touchmove", function(e){
+    var y = e.touches[0].clientY;
+    if(!drag && pend){
+      var dy0 = y - pend.y0, dx0 = Math.abs(e.touches[0].clientX - pend.x0);
+      if(pend.panel.scrollTop > 0 || dy0 < -6){ pend = null; return; }
+      if(dy0 > 8 && dy0 > dx0){ begin(pend.panel, y - dy0 + 8, pend.t0); pend = null; }
+      else return;
+    }
     if(!drag) return;
-    var dy = Math.max(0, e.touches[0].clientY - drag.y0); drag.dy = dy;
+    var dy = Math.max(0, y - drag.y0); drag.dy = dy;
     if(e.cancelable) e.preventDefault();
     drag.panel.style.transform = "translateY(" + dy + "px)";
     if(drag.bg) drag.bg.style.opacity = String(Math.max(0, 1 - dy / 400));
   }, { passive:false });
   function end(){
+    pend = null;
     if(!drag) return; var d = drag; drag = null;
-    var fast = d.dy / Math.max(1, Date.now() - d.t0) > 0.6;           // px per ms: a flick
+    var fast = d.dy / Math.max(1, Date.now() - d.t0) > 0.6;
     d.panel.style.transition = "transform .25s cubic-bezier(.2,.8,.2,1)"; if(d.bg) d.bg.style.transition = "opacity .25s";
     if(d.dy > 110 || (fast && d.dy > 30)){
       d.panel.style.transform = "translateY(100%)"; if(d.bg) d.bg.style.opacity = "0";
@@ -1050,8 +1075,8 @@ document.addEventListener("keydown", function(e){ if(e.key === "Escape") closeAd
   document.addEventListener("touchend", end, { passive:true });
   document.addEventListener("touchcancel", end, { passive:true });
 })();
-function openSheet(){ var s = document.getElementById("sheet"); s.dataset.open = "true"; var f = s.querySelector("button.sheet-item"); if(f) f.focus(); document.querySelector('[data-tab="more"]').setAttribute("aria-expanded","true"); }
-function closeSheet(){ var s = document.getElementById("sheet"); if(s.dataset.open !== "true") return; s.dataset.open = "false"; var m = document.querySelector('[data-tab="more"]'); m.setAttribute("aria-expanded","false"); m.focus(); }
+function openSheet(){ var s = document.getElementById("sheet"); s.dataset.open = "true"; lockScroll(); var f = s.querySelector("button.sheet-item"); if(f) f.focus(); document.querySelector('[data-tab="more"]').setAttribute("aria-expanded","true"); }
+function closeSheet(){ var s = document.getElementById("sheet"); if(s.dataset.open !== "true") return; s.dataset.open = "false"; var m = document.querySelector('[data-tab="more"]'); m.setAttribute("aria-expanded","false"); m.focus();  unlockScroll(); }
 function render(){
   updateTabbar();
   var mainEl = document.getElementById("main"); mainEl.style.minHeight = mainEl.offsetHeight + "px";
