@@ -299,7 +299,7 @@ details[open] summary{margin-bottom:10px}
 .card[data-level="titles"] .cov{width:34px;height:48px}
 /* read-only while showing the saved copy (offline, or until GitHub has answered) */
 body.ro .vol,body.ro .pin{pointer-events:none}
-body.ro :is(button,label.btn,label.sheet-item,select,input,textarea):not(.vol):not(.pin):not([data-kind],[data-sub],[data-shopkind],[data-tab],[data-shop],[data-toggle],[data-filter],[data-sheetclose],[data-retry],[data-signout],[data-reconnect],#q){pointer-events:none;opacity:.5}
+body.ro :is(button,label.btn,label.sheet-item,select,input,textarea):not(.vol):not(.pin):not([data-kind],[data-sub],[data-shopkind],[data-bcopen],[data-bckind],[data-bcclose],[data-bcspine],[data-tab],[data-shop],[data-toggle],[data-filter],[data-sheetclose],[data-retry],[data-signout],[data-reconnect],#q){pointer-events:none;opacity:.5}
 .ctl{display:contents}
 .picks:empty,.covers:empty{display:none}
 .covers{display:flex;flex-wrap:wrap;gap:8px;padding:8px 0}
@@ -313,6 +313,56 @@ body.ro :is(button,label.btn,label.sheet-item,select,input,textarea):not(.vol):n
 .pick{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
 .pick img{width:34px;height:48px;object-fit:cover;border-radius:4px;flex:none;background:var(--line)}
 .pick .pt{flex:1;min-width:0;font-size:13px}.pick .pt b{display:block;font-size:14px;overflow-wrap:anywhere}
+#bookcase{position:fixed;inset:0;z-index:95;display:flex;flex-direction:column;color:#f4e9d8;
+  background:radial-gradient(120% 70% at 50% -10%,#6b4a2c 0%,#3b2716 45%,#1f140b 100%)}
+#bookcase[hidden]{display:none}
+.bc-top{display:flex;align-items:center;gap:14px;padding:calc(12px + var(--safe-t)) 16px 10px;flex-wrap:wrap}
+.bc-top h2{margin:0;font:700 24px var(--font-display);letter-spacing:.3px;color:#f7e7c9}
+.bc-top p{margin:2px 0 0;font-size:13px;opacity:.75}
+.bc-kinds{display:flex;gap:6px;flex:1;overflow-x:auto;scrollbar-width:none;min-width:0}
+.bc-kinds::-webkit-scrollbar{display:none}
+.bc-kinds button{all:unset;flex:none;cursor:pointer;padding:6px 12px;border-radius:999px;font:600 13px var(--font-body);background:rgba(255,235,200,.1);color:#f4e9d8;border:1px solid rgba(255,235,200,.18)}
+.bc-kinds button[aria-pressed="true"]{background:#f1d9a8;color:#3a2615;border-color:#f1d9a8}
+.bc-close{all:unset;cursor:pointer;width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:rgba(255,235,200,.12);margin-left:auto}
+.bc-close svg{width:20px;height:20px;fill:none;stroke:#f4e9d8;stroke-width:2.4;stroke-linecap:round}
+.bc-scroll{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:6px 12px calc(40px + var(--safe-b));-webkit-overflow-scrolling:touch}
+.bc-case{max-width:1000px;margin:0 auto;padding:16px 14px 6px;border-radius:10px 10px 4px 4px;
+  background:linear-gradient(90deg,rgba(0,0,0,.45),rgba(0,0,0,0) 4%,rgba(0,0,0,0) 96%,rgba(0,0,0,.45)),linear-gradient(#2a1a0d,#1c1109);
+  box-shadow:inset 0 0 0 6px #5a3b20,inset 0 0 0 8px #3a2413,0 18px 40px rgba(0,0,0,.5)}
+.bc-plaque{margin:10px auto 2px;width:max-content;max-width:100%;padding:4px 14px;border-radius:4px;font:700 11px var(--font-body);letter-spacing:1.4px;text-transform:uppercase;color:#3a2615;background:linear-gradient(#f1d9a8,#d6b678);box-shadow:0 2px 4px rgba(0,0,0,.4)}
+.bc-row{position:relative;margin-top:10px}
+.bc-books{display:flex;align-items:flex-end;gap:1px;min-height:60px;padding:0 2px}
+.bc-board{height:14px;margin:0 -8px;border-radius:2px;background:linear-gradient(#a8713c,#8a5a2e 55%,#5e3b1d);box-shadow:0 6px 10px rgba(0,0,0,.55),inset 0 1px 0 rgba(255,225,180,.45)}
+.bc-gap{width:7px;flex:none}
+.sp{all:unset;box-sizing:border-box;position:relative;flex:none;cursor:pointer;border-radius:2px 2px 1px 1px;overflow:hidden;display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:5px 0 5px;
+  background-image:linear-gradient(90deg,rgba(255,255,255,.22),rgba(255,255,255,0) 22%,rgba(0,0,0,0) 70%,rgba(0,0,0,.32));
+  box-shadow:inset 0 0 0 1px rgba(0,0,0,.25),2px 0 3px rgba(0,0,0,.35);transform-origin:bottom center;
+  transition:transform .35s cubic-bezier(.2,.9,.3,1.2);animation:spIn .55s cubic-bezier(.2,.9,.3,1) both;animation-delay:calc(var(--i,0)*9ms)}
+.sp:hover,.sp:focus-visible{transform:translateY(-10px)}
+.sp:focus-visible{outline:2px solid #f1d9a8;outline-offset:2px}
+.sp.lift{transform:translateY(-11px)}
+.sp.lean{transform:rotate(-13deg);transform-origin:bottom left;margin-left:4px}
+.sp.sel{transform:translateY(-22px) scale(1.04);z-index:3}
+.sp i{display:block;width:80%;height:2px;background:rgba(255,226,160,.8);border-radius:1px;flex:none}
+.sp b{writing-mode:vertical-rl;font:600 11px/1 var(--font-body);color:rgba(255,248,235,.95);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-height:calc(100% - 34px);flex:1;margin:5px 0;letter-spacing:.2px;text-shadow:0 1px 1px rgba(0,0,0,.45)}
+.sp em{font:700 10px/1 var(--font-body);font-style:normal;color:rgba(255,236,190,.95);flex:none}
+.sp .dot{position:absolute;top:3px;left:50%;margin-left:-3px;width:6px;height:6px;border-radius:50%;background:#ffd36a;box-shadow:0 0 6px #ffd36a}
+.sp.kin{background-color:rgba(160,205,255,.16)!important;border:1px solid rgba(170,210,255,.45);box-shadow:0 0 10px rgba(130,180,255,.28)}
+.sp.kin b{color:#d7e8ff}
+@keyframes spIn{from{opacity:0;transform:translateY(-26px) rotate(-4deg)}to{opacity:1}}
+.bc-legend{max-width:1000px;margin:14px auto 0;text-align:center;font-size:12px;opacity:.6}
+.bc-peek{position:absolute;left:0;right:0;bottom:0;z-index:5;display:flex;justify-content:center;padding:0 12px calc(14px + var(--safe-b));pointer-events:none}
+.bc-peek[hidden]{display:none}
+.bc-card{pointer-events:auto;display:flex;gap:14px;align-items:center;width:min(520px,100%);padding:12px 14px;border-radius:14px;background:rgba(36,23,13,.96);border:1px solid rgba(241,217,168,.35);box-shadow:0 14px 34px rgba(0,0,0,.6);animation:peekUp .28s ease-out}
+.bc-card img{width:62px;height:90px;object-fit:cover;border-radius:4px;background:#5a3b20;flex:none}
+.bc-card .ph{width:62px;height:90px;border-radius:4px;flex:none}
+.bc-card h3{margin:0 0 3px;font:700 17px/1.2 var(--font-display);color:#f7e7c9}
+.bc-card p{margin:2px 0;font-size:13px;opacity:.85}
+.bc-card button{all:unset;cursor:pointer;margin-left:auto;align-self:flex-start;padding:6px;opacity:.8}
+@keyframes peekUp{from{transform:translateY(30px);opacity:0}}
+@media (prefers-reduced-motion:reduce){.sp{animation:none;transition:none}.bc-card{animation:none}}
+@media (max-width:700px){.bc-top{gap:10px}.bc-top h2{font-size:21px}.bc-kinds{order:3;flex:1 0 100%}}
+body.ro #bcBtn{pointer-events:auto;opacity:1}
 #fab{display:none;position:fixed;right:16px;bottom:calc(82px + var(--safe-b));z-index:55;width:56px;height:56px;border-radius:50%;border:0;background:var(--read);color:#fff;box-shadow:0 6px 18px rgba(0,0,0,.35);cursor:pointer;align-items:center;justify-content:center}
 #fab svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round}
 #fab:active{transform:scale(.94)}
@@ -398,6 +448,7 @@ html{overscroll-behavior-y:none}
     <div class="bar">
       <button type="button" class="btn primary" id="addOpen" data-addopen="1"><span aria-hidden="true">+</span> Add series</button>
       <button type="button" class="btn" id="shopBtn" data-shop="1" aria-pressed="false">Shopping list</button>
+      <button type="button" class="btn" id="bcBtn" data-bcopen="1">Bookcase</button>
       <label class="btn" for="file">Import StoryGraph export</label>
       <input id="file" type="file" accept=".csv,text/csv" hidden>
       <label class="btn" for="infoFile">Import series info</label>
@@ -509,6 +560,15 @@ html{overscroll-behavior-y:none}
     <div class="add-actions"><button type="button" class="btn" data-addclose="1">Cancel</button><button type="submit" class="btn primary" id="addBtn">Add series</button></div>
   </form>
 </div>
+<div id="bookcase" hidden role="dialog" aria-modal="true" aria-label="Bookcase">
+  <div class="bc-top">
+    <div><h2>Bookcase</h2><p id="bcSub"></p></div>
+    <div class="bc-kinds" id="bcKinds" role="group" aria-label="Show"></div>
+    <button type="button" class="bc-close" data-bcclose="1" aria-label="Close bookcase"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
+  </div>
+  <div class="bc-scroll" id="bcScroll"><div class="bc-case" id="bcCase"></div><p class="bc-legend">A lifted book is one you&rsquo;re reading. A gold dot is a book you own but haven&rsquo;t read yet. Tap a spine to pull it out.</p></div>
+  <div class="bc-peek" id="bcPeek" hidden></div>
+</div>
 <div id="offTag" hidden role="status"></div>
 <div id="undoBar" hidden role="status"><span id="undoMsg"></span><button type="button" id="undoBtn">Undo</button></div>
 <div id="ptr" aria-hidden="true"><svg viewBox="0 0 32 32"><circle class="track" cx="16" cy="16" r="11"/><circle class="arc" cx="16" cy="16" r="11" stroke-dasharray="69.1" stroke-dashoffset="69.1" transform="rotate(-90 16 16)"/></svg></div><div class="sr-only" id="ptrSay" role="status" aria-live="polite" style="position:absolute;left:-9999px"></div>
@@ -525,6 +585,7 @@ html{overscroll-behavior-y:none}
     <div class="sheet-grab" aria-hidden="true"></div>
     <label class="sheet-item" for="file" data-sheetclose="1">Import StoryGraph export<small>Updates read status, dates and ratings</small></label>
     <label class="sheet-item" for="infoFile" data-sheetclose="1">Import series info</label>
+    <button type="button" class="sheet-item" data-bcopen="1">Bookcase<small>See what you own on shelves</small></button>
     <button type="button" class="sheet-item" data-checkvols2="1">Check for new volumes<small>Runs the update job in your data repo</small></button>
     <button type="button" class="sheet-item" data-sheetgo="1">Export, backup and settings<small>Opens the tools at the bottom of the page</small></button>
     <button type="button" class="sheet-item" data-sheetclose="1">Close</button>
@@ -1138,6 +1199,94 @@ document.addEventListener("keydown", function(e){ if(e.key === "Escape") closeAd
   document.addEventListener("touchend", end, { passive:true });
   document.addEventListener("touchcancel", end, { passive:true });
 })();
+/* ---------- bookcase: a look at everything you own, on shelves ---------- */
+var bc = { kind:"all", sel:"" };
+function hrand(str){ var x = 2166136261; for(var i=0;i<str.length;i++){ x ^= str.charCodeAt(i); x = Math.imul(x, 16777619); } return (x >>> 0) / 4294967296; }
+function bcBooks(){
+  var groups = { manga:[], light:[], prose:[], comic:[] }, kin = [];
+  Object.keys(S.series).sort(function(a,b){ return dname(S.series[a]).localeCompare(dname(S.series[b])); }).forEach(function(k){
+    var d = S.series[k]; if(d.hidden) return;
+    var g = d.kind === "novel" ? (subOf(d) === "prose" ? "prose" : "light") : (d.kind === "comic" ? "comic" : "manga");
+    var uv = unitView(d).vols;
+    Object.keys(uv).sort(function(a,b){ return num(a) - num(b); }).forEach(function(u){
+      var v = uv[u]; if(!v || !v.o) return;
+      var item = { key:k, d:d, g:g, u:u, v:v, name:dname(d) };
+      (v.dg ? kin : groups[g]).push(item);
+    });
+  });
+  return { groups:groups, kin:kin };
+}
+function bcSpine(it, idx){
+  var d = it.d, key = it.key, r1 = hrand(key + "w"), r2 = hrand(key + it.u + "h"), r3 = hrand(key + "c");
+  var w, hgt;
+  if(it.g === "prose"){ w = 26 + Math.round(hrand(key + it.u + "x") * 16); hgt = 150 + Math.round(r2 * 46); }
+  else if(it.g === "light"){ w = 21 + Math.round(r1 * 6); hgt = 128 + Math.round(r2 * 8); }
+  else if(it.g === "comic"){ w = 20 + Math.round(r1 * 10); hgt = 168 + Math.round(r2 * 12); }
+  else{ w = 21 + Math.round(r1 * 5); hgt = 142 + Math.round(r2 * 6); }
+  if(it.v.dg){ w = 15; hgt = 120 + Math.round(r2 * 24); }
+  var hue = Math.round(hrand(key) * 360), sat = 38 + Math.round(r3 * 24), lit = 30 + Math.round(hrand(key + it.u) * 9);
+  var cls = "sp" + (it.v.dg ? " kin" : "") + (it.v.s === "reading" ? " lift" : "");
+  var unread = it.v.s !== "read" && it.v.s !== "reading";
+  var single = singleBook(d), lab = single ? "" : uLabel(d, it.u);
+  var status = it.v.s === "read" ? "read" : it.v.s === "reading" ? "reading" : "not read yet";
+  return { w:w, html:'<button type="button" class="'+cls+'" data-bcspine="'+esc(key)+'|'+esc(it.u)+'" style="width:'+w+'px;height:'+hgt+'px;background-color:hsl('+hue+' '+sat+'% '+lit+'%);--i:'+Math.min(idx,70)+'" aria-label="'+esc(it.name + (single ? "" : ", " + vw(d).toLowerCase() + " " + lab) + ", " + status + (it.v.dg ? ", digital copy" : ""))+'">'+
+    (unread && !it.v.dg ? '<span class="dot"></span>' : '')+'<i></i><b>'+esc(it.name)+'</b>'+(lab ? '<em>'+esc(lab)+'</em>' : '')+'<i></i></button>' };
+}
+function renderBookcase(){
+  var el = document.getElementById("bcCase"); if(!el) return;
+  var data = bcBooks(), order = [["manga","Manga"],["light","Light novels"],["prose","Novels"],["comic","Comics"]];
+  var counts = { all:0 }; order.forEach(function(o){ counts[o[0]] = data.groups[o[0]].length; counts.all += counts[o[0]]; });
+  counts.kin = data.kin.length;
+  var kinds = [["all","All"]].concat(order.filter(function(o){ return counts[o[0]]; })).concat(counts.kin ? [["kin","Kindle"]] : []);
+  if(!kinds.some(function(k){ return k[0] === bc.kind; })) bc.kind = "all";
+  document.getElementById("bcKinds").innerHTML = kinds.map(function(k){ return '<button type="button" data-bckind="'+k[0]+'" aria-pressed="'+(bc.kind===k[0])+'">'+k[1]+' '+(k[0]==="all" ? counts.all + counts.kin : counts[k[0]])+'</button>'; }).join("");
+  var seriesN = Object.keys(S.series).filter(function(k){ var d = S.series[k]; return !d.hidden && unitView(d) && Object.keys(unitView(d).vols).some(function(u){ return unitView(d).vols[u].o; }); }).length;
+  document.getElementById("bcSub").textContent = (counts.all + counts.kin) + " books in " + seriesN + " series" + (counts.kin ? " (" + counts.kin + " on the Kindle)" : "");
+  var W = Math.min(window.innerWidth - 24, 1000) - 28 - 16, html = "", idx = 0;
+  var shelves = [];
+  var addGroup = function(title, items, kin){
+    if(!items.length) return;
+    shelves.push('<div class="bc-plaque">'+esc(title)+' &middot; '+items.length+'</div>');
+    var rows = [], row = [], used = 0, lastKey = "";
+    items.forEach(function(it){
+      var s = bcSpine(it, idx++), gap = (lastKey && lastKey !== it.key) ? 8 : 1;
+      if(used + gap + s.w > W && row.length){ rows.push({ items:row, used:used }); row = []; used = 0; gap = 0; }
+      if(gap > 1 && row.length) row.push({ gap:true });
+      row.push(s); used += gap + s.w; lastKey = it.key;
+    });
+    if(row.length) rows.push({ items:row, used:used });
+    rows.forEach(function(r, ri){
+      var free = W - r.used, books = r.items.slice();
+      /* the last book on a shelf that has room left leans against its neighbour */
+      if(ri === rows.length - 1 && free > 60 && !kin){ var li = books.length - 1; if(books[li] && books[li].html) books[li] = { w:books[li].w, html:books[li].html.replace('class="sp', 'class="sp lean') }; }
+      shelves.push('<div class="bc-row"><div class="bc-books">' + books.map(function(b){ return b.gap ? '<span class="bc-gap"></span>' : b.html; }).join("") + '</div><div class="bc-board"></div></div>');
+    });
+  };
+  order.forEach(function(o){ if(bc.kind === "all" || bc.kind === o[0]) addGroup(o[1], data.groups[o[0]], false); });
+  if(bc.kind === "all" || bc.kind === "kin") addGroup("On the Kindle", data.kin, true);
+  el.innerHTML = shelves.join("") || '<p style="text-align:center;padding:40px 10px;opacity:.8">Nothing on the shelves yet. Mark volumes as owned and they will appear here.</p>';
+}
+function openBookcase(){
+  var b = document.getElementById("bookcase"); closeSheet(); renderBookcase(); b.hidden = false; lockScroll();
+  document.getElementById("bcScroll").scrollTop = 0; closeBcPeek();
+  var c = b.querySelector(".bc-close"); if(c) c.focus();
+}
+function closeBookcase(){ var b = document.getElementById("bookcase"); if(b.hidden) return; b.hidden = true; closeBcPeek(); unlockScroll(); }
+function closeBcPeek(){ var p = document.getElementById("bcPeek"); p.hidden = true; p.innerHTML = ""; var s = document.querySelector(".sp.sel"); if(s) s.classList.remove("sel"); bc.sel = ""; }
+function peekBook(btn){
+  var parts = btn.dataset.bcspine.split("|"), d = S.series[parts[0]]; if(!d) return;
+  var uv = unitView(d).vols[parts[1]] || {}, p = document.getElementById("bcPeek"), same = bc.sel === btn.dataset.bcspine;
+  closeBcPeek(); if(same) return;
+  bc.sel = btn.dataset.bcspine; btn.classList.add("sel");
+  var cv = safeCover(d.info && d.info.cover), single = singleBook(d);
+  var st = uv.s === "read" ? "Read" + (uv.r ? " \u00b7 \u2605 " + fmtRate(uv.r) : "") : uv.s === "reading" ? "Reading now" : "Not read yet";
+  p.innerHTML = '<div class="bc-card">' + (cv ? '<img src="'+esc(cv)+'" alt="" referrerpolicy="no-referrer" onerror="this.outerHTML=\'<div class=ph></div>\'">' : '<div class="ph" style="background:'+esc(btn.style.backgroundColor)+'"></div>') +
+    '<div><h3>'+esc(dname(d))+'</h3>' + (single ? '' : '<p>'+esc(vw(d))+' '+esc(uLabel(d, parts[1]))+'</p>') + '<p>'+esc(st)+'</p>' + (d.au ? '<p>by '+esc(d.au)+'</p>' : '') + '<p>'+(uv.dg ? 'Digital copy' : 'On your shelf')+'</p></div><button type="button" data-bcpeekclose="1" aria-label="Close">\u2715</button></div>';
+  p.hidden = false;
+}
+document.addEventListener("click", function(e){ if(bc.sel && !e.target.closest(".sp,.bc-card") && e.target.closest("#bookcase")) closeBcPeek(); });
+document.addEventListener("keydown", function(e){ if(e.key === "Escape" && !document.getElementById("bookcase").hidden){ if(bc.sel) closeBcPeek(); else closeBookcase(); } });
+var bcResize; window.addEventListener("resize", function(){ if(!document.getElementById("bookcase").hidden){ clearTimeout(bcResize); bcResize = setTimeout(function(){ renderBookcase(); }, 200); } });
 function openSheet(){ var s = document.getElementById("sheet"); s.dataset.open = "true"; lockScroll(); var f = s.querySelector("button.sheet-item"); if(f) f.focus(); document.querySelector('[data-tab="more"]').setAttribute("aria-expanded","true"); }
 function closeSheet(){ var s = document.getElementById("sheet"); if(s.dataset.open !== "true") return; s.dataset.open = "false"; var m = document.querySelector('[data-tab="more"]'); m.setAttribute("aria-expanded","false"); m.focus();  unlockScroll(); }
 function render(){
@@ -1828,6 +1977,11 @@ document.addEventListener("click", function(e){
     S.meta.dismissed = S.meta.dismissed.slice(-3000);
     S.meta.unmatched = S.meta.unmatched.filter(function(u){ return u.k!=="manga"; }); saveMeta(); render(); return;
   }
+  if(b.dataset.bcopen){ openBookcase(); return; }
+  if(b.dataset.bcclose){ closeBookcase(); return; }
+  if(b.dataset.bckind){ bc.kind = b.dataset.bckind; closeBcPeek(); renderBookcase(); return; }
+  if(b.dataset.bcspine){ peekBook(b); return; }
+  if(b.dataset.bcpeekclose){ closeBcPeek(); return; }
   if(b.dataset.addopen){ openAdd(); return; }
   if(b.dataset.addclose){ closeAdd(); return; }
 });
