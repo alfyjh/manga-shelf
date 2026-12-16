@@ -338,10 +338,10 @@ body.ro :is(button,label.btn,label.sheet-item,select,input,textarea):not(.vol):n
   background-image:linear-gradient(90deg,rgba(255,255,255,.22),rgba(255,255,255,0) 22%,rgba(0,0,0,0) 70%,rgba(0,0,0,.32));
   box-shadow:inset 0 0 0 1px rgba(0,0,0,.25),2px 0 3px rgba(0,0,0,.35);transform-origin:bottom center;
   transition:transform .35s cubic-bezier(.2,.9,.3,1.2);animation:spIn .55s cubic-bezier(.2,.9,.3,1) both;animation-delay:calc(var(--i,0)*9ms)}
-.sp:hover,.sp:focus-visible{transform:translateY(-10px)}
+@media (hover:hover){.sp:hover{transform:translateY(-8px)}}
+.sp:focus-visible{transform:translateY(-8px)}
 .sp:focus-visible{outline:2px solid #f1d9a8;outline-offset:2px}
-.sp.lift{transform:translateY(-11px)}
-.sp.lean{transform:rotate(-13deg);transform-origin:bottom left;margin-left:4px}
+.sp .rib{position:absolute;top:0;right:3px;width:5px;height:15px;background:#d0453d;clip-path:polygon(0 0,100% 0,100% 100%,50% 82%,0 100%);box-shadow:0 0 4px rgba(0,0,0,.4)}
 .sp.sel{transform:translateY(-22px) scale(1.04);z-index:3}
 .sp i{display:block;width:80%;height:2px;background:rgba(255,226,160,.8);border-radius:1px;flex:none}
 .sp b{writing-mode:vertical-rl;font:600 11px/1 var(--font-body);color:rgba(255,248,235,.95);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;max-height:calc(100% - 34px);flex:1;margin:5px 0;letter-spacing:.2px;text-shadow:0 1px 1px rgba(0,0,0,.45)}
@@ -566,7 +566,7 @@ html{overscroll-behavior-y:none}
     <div class="bc-kinds" id="bcKinds" role="group" aria-label="Show"></div>
     <button type="button" class="bc-close" data-bcclose="1" aria-label="Close bookcase"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button>
   </div>
-  <div class="bc-scroll" id="bcScroll"><div class="bc-case" id="bcCase"></div><p class="bc-legend">A lifted book is one you&rsquo;re reading. A gold dot is a book you own but haven&rsquo;t read yet. Tap a spine to pull it out.</p></div>
+  <div class="bc-scroll" id="bcScroll"><div class="bc-case" id="bcCase"></div><p class="bc-legend">A red ribbon marks a book you&rsquo;re reading. A gold dot is a book you own but haven&rsquo;t read yet. Tap a spine to pull it out.</p></div>
   <div class="bc-peek" id="bcPeek" hidden></div>
 </div>
 <div id="offTag" hidden role="status"></div>
@@ -1225,12 +1225,62 @@ function bcSpine(it, idx){
   else{ w = 21 + Math.round(r1 * 5); hgt = 142 + Math.round(r2 * 6); }
   if(it.v.dg){ w = 15; hgt = 120 + Math.round(r2 * 24); }
   var hue = Math.round(hrand(key) * 360), sat = 38 + Math.round(r3 * 24), lit = 30 + Math.round(hrand(key + it.u) * 9);
-  var cls = "sp" + (it.v.dg ? " kin" : "") + (it.v.s === "reading" ? " lift" : "");
+  var cls = "sp" + (it.v.dg ? " kin" : "");
   var unread = it.v.s !== "read" && it.v.s !== "reading";
   var single = singleBook(d), lab = single ? "" : uLabel(d, it.u);
   var status = it.v.s === "read" ? "read" : it.v.s === "reading" ? "reading" : "not read yet";
-  return { w:w, html:'<button type="button" class="'+cls+'" data-bcspine="'+esc(key)+'|'+esc(it.u)+'" style="width:'+w+'px;height:'+hgt+'px;background-color:hsl('+hue+' '+sat+'% '+lit+'%);--i:'+Math.min(idx,70)+'" aria-label="'+esc(it.name + (single ? "" : ", " + vw(d).toLowerCase() + " " + lab) + ", " + status + (it.v.dg ? ", digital copy" : ""))+'">'+
-    (unread && !it.v.dg ? '<span class="dot"></span>' : '')+'<i></i><b>'+esc(it.name)+'</b>'+(lab ? '<em>'+esc(lab)+'</em>' : '')+'<i></i></button>' };
+  return { w:w, html:'<button type="button" class="'+cls+'" data-bcspine="'+esc(key)+'|'+esc(it.u)+'" data-bck="'+esc(key)+'" data-lo="'+(lit-33)+'" style="width:'+w+'px;height:'+hgt+'px;background-color:hsl('+hue+' '+sat+'% '+lit+'%);--i:'+Math.min(idx,70)+'" aria-label="'+esc(it.name + (single ? "" : ", " + vw(d).toLowerCase() + " " + lab) + ", " + status + (it.v.dg ? ", digital copy" : ""))+'">'+
+    (unread && !it.v.dg ? '<span class="dot"></span>' : '')+(it.v.s === "reading" ? '<span class="rib"></span>' : '')+'<i></i><b>'+esc(it.name)+'</b>'+(lab ? '<em>'+esc(lab)+'</em>' : '')+'<i></i></button>' };
+}
+/* spine colours: the main colour of each series' cover, since publishers tend to carry it onto the spine */
+var spineCache = (function(){ try{ return JSON.parse(localStorage.getItem("ms-spinec") || "{}") || {}; }catch(e){ return {}; } })();
+function sampleColour(url){
+  return new Promise(function(res){
+    if(spineCache[url]) return res(spineCache[url]);
+    var im = new Image(), done = false, fin = function(v){ if(!done){ done = true; res(v); } };
+    im.crossOrigin = "anonymous"; im.referrerPolicy = "no-referrer";
+    im.onload = function(){
+      try{
+        var c = document.createElement("canvas"), w = 20, hh = 30; c.width = w; c.height = hh;
+        var g = c.getContext("2d"); g.drawImage(im, 0, 0, w, hh);
+        var px = g.getImageData(0, 0, w, hh).data, sx = 0, sy = 0, sw = 0, ss = 0, lum = 0, n = 0;
+        for(var i=0;i<px.length;i+=4){
+          var r = px[i]/255, gg = px[i+1]/255, b = px[i+2]/255, mx = Math.max(r,gg,b), mn = Math.min(r,gg,b), d = mx - mn, s = mx ? d/mx : 0;
+          lum += mx; n++;
+          if(mx < 0.18 || (s < 0.15 && mx > 0.8)) continue;
+          var hue = d === 0 ? 0 : mx === r ? ((gg-b)/d + 6) % 6 : mx === gg ? (b-r)/d + 2 : (r-gg)/d + 4, wgt = s * mx * s;
+          sx += Math.cos(hue*Math.PI/3) * wgt; sy += Math.sin(hue*Math.PI/3) * wgt; sw += wgt; ss += s * wgt;
+        }
+        var out;
+        if(sw < 0.8) out = [0, 0, Math.round(18 + (lum/n) * 22)];                 /* black and white cover: a grey spine */
+        else{
+          var hd = Math.atan2(sy, sx) * 180 / Math.PI / 1; if(hd < 0) hd += 360;
+          out = [Math.round(hd), Math.round(Math.max(38, Math.min(78, (ss/sw) * 100))), 36];
+        }
+        spineCache[url] = out; try{ localStorage.setItem("ms-spinec", JSON.stringify(spineCache)); }catch(e){}
+        fin(out);
+      }catch(e){ fin(null); }
+    };
+    im.onerror = function(){ fin(null); };
+    setTimeout(function(){ fin(null); }, 9000);
+    im.src = url;
+  });
+}
+function paintSpines(){
+  var keys = {}; Array.prototype.forEach.call(document.querySelectorAll("#bcCase .sp[data-bck]"), function(s){ keys[s.dataset.bck] = 1; });
+  var list = Object.keys(keys).filter(function(k){ var d = S.series[k], u = d && d.info && safeCover(d.info.cover); return u; });
+  var run = 0, next = 0;
+  var work = function(){
+    if(next >= list.length) return;
+    var k = list[next++], u = safeCover(S.series[k].info.cover);
+    sampleColour(u).then(function(c){
+      if(c) Array.prototype.forEach.call(document.querySelectorAll('#bcCase .sp[data-bck="'+k.replace(/"/g,"")+'"]:not(.kin)'), function(s){
+        var off = parseFloat(s.dataset.lo) || 0; s.style.backgroundColor = "hsl(" + c[0] + " " + c[1] + "% " + Math.max(18, Math.min(46, c[2] + off)) + "%)";
+      });
+      work();
+    });
+  };
+  for(var i=0;i<4;i++) work();
 }
 function renderBookcase(){
   var el = document.getElementById("bcCase"); if(!el) return;
@@ -1257,14 +1307,13 @@ function renderBookcase(){
     if(row.length) rows.push({ items:row, used:used });
     rows.forEach(function(r, ri){
       var free = W - r.used, books = r.items.slice();
-      /* the last book on a shelf that has room left leans against its neighbour */
-      if(ri === rows.length - 1 && free > 60 && !kin){ var li = books.length - 1; if(books[li] && books[li].html) books[li] = { w:books[li].w, html:books[li].html.replace('class="sp', 'class="sp lean') }; }
       shelves.push('<div class="bc-row"><div class="bc-books">' + books.map(function(b){ return b.gap ? '<span class="bc-gap"></span>' : b.html; }).join("") + '</div><div class="bc-board"></div></div>');
     });
   };
   order.forEach(function(o){ if(bc.kind === "all" || bc.kind === o[0]) addGroup(o[1], data.groups[o[0]], false); });
   if(bc.kind === "all" || bc.kind === "kin") addGroup("On the Kindle", data.kin, true);
   el.innerHTML = shelves.join("") || '<p style="text-align:center;padding:40px 10px;opacity:.8">Nothing on the shelves yet. Mark volumes as owned and they will appear here.</p>';
+  paintSpines();
 }
 function openBookcase(){
   var b = document.getElementById("bookcase"); closeSheet(); renderBookcase(); b.hidden = false; lockScroll();
