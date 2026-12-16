@@ -306,6 +306,8 @@ body.ro :is(button,label.btn,label.sheet-item,select,input,textarea):not(.vol):n
 .covers .cvpick{all:unset;cursor:pointer;border:2px solid transparent;border-radius:6px;line-height:0}
 .covers .cvpick img{width:64px;height:96px;object-fit:cover;border-radius:4px;background:var(--line)}
 .covers .cvpick[aria-pressed="true"]{border-color:var(--read)}
+.covers .cvpick.mine{position:relative}
+.covers .cvpick.mine::after{content:"Yours";position:absolute;left:4px;bottom:4px;background:var(--read);color:var(--read-ink);font:700 10px/1 var(--font-body);padding:3px 5px;border-radius:4px}
 .covers .cvpick:focus-visible{outline:2px solid var(--read)}
 .covers .cvmsg{font-size:13px;color:var(--muted);width:100%}
 .pick{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
@@ -1699,12 +1701,13 @@ document.addEventListener("click", function(e){
     var ck = b.dataset.pickcover, cdoc = S.series[ck], cbox = document.getElementById("cv-" + ck);
     if(!cdoc || !cbox) return;
     cbox.innerHTML = '<span class="cvmsg">Looking for covers\u2026</span>';
-    coverCandidates(cdoc).then(function(urls){
+    coverCandidates(cdoc).then(function(res){
+      var urls = res.urls;
       window.__covers = window.__covers || {}; window.__covers[ck] = urls;
       if(urls.length < 2){ cbox.innerHTML = '<span class="cvmsg">' + (urls.length ? 'Only one cover found.' : 'No covers found.') + '</span>'; return; }
       var cur = (cdoc.info && cdoc.info.cover) || "";
-      cbox.innerHTML = '<span class="cvmsg">Tap the cover you want.</span>' + urls.map(function(u,i){
-        return '<button type="button" class="cvpick" data-usecover="' + esc(ck) + '|' + i + '" aria-pressed="' + (u === cur) + '" aria-label="Cover ' + (i+1) + '"><img src="' + esc(u) + '" alt="" loading="lazy" referrerpolicy="no-referrer"></button>';
+      cbox.innerHTML = '<span class="cvmsg">Tap the cover you want.' + (Object.keys(res.mine).length ? ' "Yours" marks the edition you own.' : '') + '</span>' + urls.map(function(u,i){
+        return '<button type="button" class="cvpick'+(res.mine[u] ? ' mine' : '')+'" data-usecover="' + esc(ck) + '|' + i + '" aria-pressed="' + (u === cur) + '" aria-label="' + (res.mine[u] ? 'Your edition, cover ' : 'Cover ') + (i+1) + '" title="' + (res.mine[u] ? 'The edition you own' : '') + '"><img src="' + esc(u) + '" alt="" loading="lazy" referrerpolicy="no-referrer"></button>';
       }).join("");
     }).catch(function(){ cbox.innerHTML = '<span class="cvmsg">Couldn\u2019t reach Open Library. Try again in a moment.</span>'; });
     return;
@@ -2168,9 +2171,24 @@ async function olSearch(q){
   }catch(e){ return []; }
 }
 /* every cover Open Library has for a book: the work's own plus those on its editions */
+function probeImg(u){
+  return new Promise(function(res){
+    var im = new Image(), done = false, fin = function(ok){ if(!done){ done = true; res(ok); } };
+    im.referrerPolicy = "no-referrer"; im.onload = function(){ fin(im.naturalWidth > 1); }; im.onerror = function(){ fin(false); };
+    setTimeout(function(){ fin(false); }, 8000); im.src = u;
+  });
+}
 async function coverCandidates(doc){
-  var info = doc.info || {}, ids = [], urls = [];
+  var info = doc.info || {}, ids = [], urls = [], mine = {};
   var add = function(u){ u = safeCover(u); if(u && urls.indexOf(u) < 0) urls.push(u); };
+  /* the exact editions you own: StoryGraph gave us an ISBN for each volume */
+  var isbns = [];
+  Object.keys(doc.vols || {}).map(num).sort(function(a,b){ return a-b; }).forEach(function(n){
+    var v = doc.vols[String(n)]; if(v && v.i && /^\d{9}[\dXx]$|^\d{13}$/.test(v.i) && isbns.indexOf(v.i) < 0) isbns.push(v.i);
+  });
+  var cand = isbns.slice(0, 12).map(function(i){ return "https://covers.openlibrary.org/b/isbn/" + i + "-M.jpg?default=false"; });
+  var ok = await Promise.all(cand.map(probeImg));
+  cand.forEach(function(u,i){ if(ok[i]){ add(u); mine[u] = true; } });
   add(info.cover);
   (info.ocv || []).forEach(function(c){ add("https://covers.openlibrary.org/b/id/" + (c|0) + "-M.jpg"); });
   var olw = info.olw || "";
@@ -2188,7 +2206,7 @@ async function coverCandidates(doc){
     }catch(err){}
   }
   ids.forEach(function(c){ add("https://covers.openlibrary.org/b/id/" + (c|0) + "-M.jpg"); });
-  return urls.slice(0, 18);
+  return { urls:urls.slice(0, 24), mine:mine };
 }
 async function aniById(id){
   try{
