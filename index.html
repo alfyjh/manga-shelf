@@ -773,6 +773,15 @@ function lastDate(a,b){
   return all ? all.sort().pop() : "";
 }
 
+/* a regular novel with no volume number becomes a one-book series, so it gets a card, a rating, a cover and a place in the shopping list */
+function bookDoc(title, tags){
+  var kind = guessKind(title, tags, ""), light = /light novel|\(novel\)/i.test(title) || /light novel/i.test(tags || "");
+  var d = { name:title, kind:kind, total:1, totalPin:true, vols:{}, hidden:false };
+  if(kind === "novel" && !light) d.sub = "prose";
+  return d;
+}
+function singleBook(d){ return kindOf(d) === "novel" && d.sub === "prose" && d.totalPin && d.total === 1 && perOf(d) === 1; }
+function singleText(a){ return a.read ? "Read" : a.reading.length ? "Reading" : a.owned ? "Owned, not read yet" : "To read"; }
 /* ---------- import ---------- */
 function runImport(text){
   var rows = parseCSV(text).filter(function(r){ return r.length > 1; });
@@ -806,12 +815,17 @@ function runImport(text){
       var p = parseTitle(title);
       if(p) target = { key:slug(p.name), name:p.name, vols:p.vols };
     }
-    if(!target){ unmatched.push({ t:title, s:status, o:owned }); return; }
+    if(!target){
+      var pk0 = ""; S.meta.unmatched.forEach(function(u){ if(u.k && normT(u.t) === norm) pk0 = u.k; });
+      var gk = guessKind(title, iTags>=0?r[iTags]:"", "");
+      if(pk0 === "manga" || gk === "manga"){ unmatched.push({ t:title, s:status, o:owned }); return; }
+      target = { key:slug(title), name:title, vols:["1"], book:true };
+    }
     var doc = S.series[target.key];
     if(doc && doc.hidden){ skippedHidden++; return; }
     if(!doc){
       if(!target.name) return;
-      doc = S.series[target.key] = { name:target.name, kind:guessKind(title, iTags>=0?r[iTags]:"", ""), total:null, vols:{}, hidden:false };
+      doc = S.series[target.key] = target.book ? bookDoc(title, iTags>=0?r[iTags]:"") : { name:target.name, kind:guessKind(title, iTags>=0?r[iTags]:"", ""), total:null, vols:{}, hidden:false };
       newKeys[target.key] = 1;
       newSeries++; newByKind[doc.kind] = (newByKind[doc.kind]||0) + 1;
     }
@@ -961,8 +975,8 @@ function analyse(doc){
     if(v.s === "read") read++;
     if(v.o) owned++;
     if(v.s === "reading") reading.push(num(k));
-    if(v.o && v.s !== "read") toRead.push(num(k));
-    if(!v.o && v.s !== "read") gaps.push(num(k));
+    if(v.o && v.s !== "read" && v.s !== "dnf") toRead.push(num(k));
+    if(!v.o && v.s !== "read" && v.s !== "dnf") gaps.push(num(k));
   });
   var rated = cells.map(function(k){ var v=V[k]; return v && v.s==="read" && v.r ? v.r : 0; }).filter(Boolean);
   var avg = rated.length ? rated.reduce(function(s,n){ return s+n; },0)/rated.length : 0;
@@ -1216,7 +1230,7 @@ function card(x){
   var open = !!ui.open[key];
   var level = open ? "full" : (ui.view === "titles" ? "titles" : "compact");
   return '<article class="card'+(d.fav?' fav':'')+'" data-key="'+esc(key)+'" data-level="'+level+'">'+
-    '<div class="head-row">'+coverImg(d)+'<h3 class="card-head"><button type="button" class="card-toggle" data-toggle="'+esc(key)+'" aria-expanded="'+open+'" aria-controls="body-'+esc(key)+'"><span class="nm">'+esc(dname(d))+'</span>'+(a.last?'<span class="lastr" role="img" aria-label="Last rated: volume '+esc(uLabel(d,a.last.vol))+', '+fmtRate(a.last.r)+' out of 5"><span class="star" aria-hidden="true">\u2605</span>'+fmtRate(a.last.r)+'<small aria-hidden="true">Vol '+esc(uLabel(d,a.last.vol))+'</small></span>':'')+'<span class="counts">'+a.read+(unitTotal(d)?' of '+unitTotal(d):(a.floor?' of '+a.floor+'+':''))+(perOf(d)>1?' books':'')+' read<span class="ownpart"> · '+a.owned+' owned</span></span><span class="chev" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></span></button></h3>'+pinBtn(key,d)+'</div>'+
+    '<div class="head-row">'+coverImg(d)+'<h3 class="card-head"><button type="button" class="card-toggle" data-toggle="'+esc(key)+'" aria-expanded="'+open+'" aria-controls="body-'+esc(key)+'"><span class="nm">'+esc(dname(d))+'</span>'+(a.last?'<span class="lastr" role="img" aria-label="Last rated: volume '+esc(uLabel(d,a.last.vol))+', '+fmtRate(a.last.r)+' out of 5"><span class="star" aria-hidden="true">\u2605</span>'+fmtRate(a.last.r)+'<small aria-hidden="true">Vol '+esc(uLabel(d,a.last.vol))+'</small></span>':'')+'<span class="counts">'+(singleBook(d) ? singleText(a) : a.read+(unitTotal(d)?' of '+unitTotal(d):(a.floor?' of '+a.floor+'+':''))+(perOf(d)>1?' books':'')+' read<span class="ownpart"> · '+a.owned+' owned</span>')+'</span><span class="chev" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7"/></svg></span></button></h3>'+pinBtn(key,d)+'</div>'+
     '<div class="prog" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="'+(effTotal(d)?pct:0)+'" aria-label="Read progress"><i style="width:'+(effTotal(d)?pct:0)+'%"></i></div>'+
     (parts.length ? '<div class="next">'+parts.join("")+'</div>' : '')+
     '<div class="shelf'+(open?'':' compact')+'">'+cells.join("")+'</div>'+
@@ -1334,6 +1348,7 @@ function renderStandalone(){
     ["reading","Reading or paused",true],["toread","To read",true],["read","Read",false],["dnf","Did not finish",false]
   ];
   el.innerHTML = '<h2 style="font-size:20px;margin-bottom:10px">Standalone books ('+items.length+')</h2>'+
+    '<div class="msg"><b>These can be proper cards now.</b> Each book becomes its own card with a cover lookup, rating and a place in the shopping list. <button type="button" class="btn small primary" data-convertbooks="1">Turn all '+items.length+' into cards</button><br><span class="muted" style="font-size:12px">Then import your StoryGraph export again to fill in ratings, dates and authors.</span></div>'+
     '<p class="hint">Books with no volume number. Read status comes from StoryGraph on each import. If one is really a manga volume, press \u201cActually manga\u201d and it moves to the Manga tab so you can give it a series and volume.</p>'+
     '<div style="display:flex;flex-direction:column;gap:10px">'+
     groups.map(function(g){
@@ -1683,6 +1698,21 @@ document.addEventListener("click", function(e){
   if(b.dataset.signout){ try{ localStorage.removeItem("ms-token"); localStorage.removeItem("ms-cache"); }catch(e){} location.reload(); return; }
   if(b.dataset.retry){ document.getElementById("notice").innerHTML=""; boot(); return; }
   if(b.dataset.filter){ ui.filter = b.dataset.filter; render(); return; }
+  if(b.dataset.convertbooks){
+    var made = 0, keepU = [];
+    S.meta.unmatched.forEach(function(u){
+      if(u.k === "manga") { keepU.push(u); return; }
+      var key = slug(u.t);
+      if(S.series[key] && !S.series[key].hidden && S.series[key].vols && S.series[key].vols["1"] === undefined && S.series[key].total !== 1){ keepU.push(u); return; }
+      var d = S.series[key] || (S.series[key] = bookDoc(u.t, ""));
+      d.hidden = false; var rec = d.vols["1"] || (d.vols["1"] = { s:"", o:false, d:"", m:false });
+      if(u.s) rec.s = u.s === "toread" ? (rec.s || "toread") : u.s; if(u.o) rec.o = true;
+      saveSeries(key); made++;
+    });
+    S.meta.unmatched = keepU; saveMeta(); ui.sub = "prose"; ui.filter = "all"; render();
+    showNotice("Made " + made + " book cards. Import your StoryGraph export again to add ratings, dates and authors.", false);
+    return;
+  }
   if(b.dataset.sub){ ui.sub = b.dataset.sub; ui.filter = "started"; render(); return; }
   if(b.dataset.kind){ ui.kind = b.dataset.kind; ui.filter = "started"; ui.q = ""; render(); return; }
   if(b.dataset.move){
