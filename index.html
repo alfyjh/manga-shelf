@@ -811,7 +811,7 @@ function runImport(text){
       var rec = doc.vols[v] || (doc.vols[v] = { s:"", o:false, d:"", m:false });
       if(status === "read"){ rec.s = "read"; rec.m = false; if(date) rec.d = date; if(rating) rec.r = rating; }
       else if(status && rec.s !== "read" && !rec.m){ rec.s = status; }
-      if(owned) rec.o = true;
+      if(owned){ rec.o = true; delete rec.no; }
       if(isbn) rec.i = isbn;
     });
     var tr = track[target.key] || (track[target.key] = { widths:{}, singles:0, aligned:true });
@@ -907,9 +907,15 @@ function labelList(doc,nums){
   return perOf(doc) > 1 ? nums.map(function(u){ return uLabel(doc,u); }).join(", ") : ranges(nums.filter(function(n){ return Number.isInteger(n); })).join(", ");
 }
 /* an omnibus series shows one tile per book (several volumes); everything else is one tile per volume */
+/* something you read or are reading is assumed to be yours, unless you said it isn't (v.no) */
+function ownedOf(v){ return !!v && (!!v.o || ((v.s === "read" || v.s === "reading") && !v.no)); }
 function unitView(doc){
   var p = perOf(doc), T = effTotal(doc);
-  if(p === 1) return { vols:doc.vols, total:T };
+  if(p === 1){
+    var eff = {};
+    Object.keys(doc.vols).forEach(function(k){ var v = doc.vols[k]; eff[k] = (v && !v.o && ownedOf(v)) ? Object.assign({}, v, { o:true }) : v; });
+    return { vols:eff, total:T };
+  }
   var uv = {}, units = {};
   Object.keys(doc.vols).forEach(function(k){ var u = unitOfVol(doc, num(k)); if(u >= 1) units[u] = 1; });
   Object.keys(units).forEach(function(u){
@@ -921,7 +927,7 @@ function unitView(doc){
     var rs = have.filter(function(v){ return v.s === "read" && v.r; }).map(function(v){ return v.r; });
     uv[u] = {
       s: allRead ? "read" : anyRead ? "reading" : anyWant ? "toread" : "",
-      o: mem.every(function(v){ return v && v.o; }),
+      o: mem.every(ownedOf),
       d: have.reduce(function(m,v){ return v.d && v.d > m ? v.d : m; }, ""),
       r: rs.length ? rs.reduce(function(a,b){ return a + b; }, 0) / rs.length : 0,
       i: (have.filter(function(v){ return v.i; })[0] || {}).i || "",
@@ -1233,8 +1239,8 @@ function bulkApply(key){
   for(var n=f; n<=t; n++){
     var v = doc.vols[String(n)] || (doc.vols[String(n)] = { s:"", o:false, d:"", m:false });
     v.m = true;
-    if(act === "own" || act === "readown") v.o = true;
-    if(act === "unown") v.o = false;
+    if(act === "own" || act === "readown"){ v.o = true; delete v.no; }
+    if(act === "unown"){ v.o = false; v.no = true; }
     if(act === "read" || act === "readown") v.s = "read";
     if(act === "unread"){ v.s = ""; v.d = ""; v.r = 0; }
   }
@@ -1455,7 +1461,7 @@ function markBoughtVol(key,u){
   var nums = membersOf(doc,u), snap = snapVols(doc, nums);
   nums.forEach(function(n){
     var v = doc.vols[n] || (doc.vols[n] = { s:"", o:false, d:"", m:false });
-    v.o = true; v.m = true;
+    v.o = true; v.m = true; delete v.no;
   });
   saveSeries(key); refreshCard(key); renderShop();
   offerUndo(key, snap, "Marked Vol " + uLabel(doc,u) + " as bought");
@@ -1468,7 +1474,7 @@ function markBought(key){
   var snap = snapVols(doc, all);
   all.forEach(function(n){
     var v = doc.vols[n] || (doc.vols[n] = { s:"", o:false, d:"", m:false });
-    v.o = true; v.m = true;
+    v.o = true; v.m = true; delete v.no;
   });
   saveSeries(key); refreshCard(key); renderShop();
   offerUndo(key, snap, "Marked " + (all.length === 1 ? "1 volume" : all.length + " volumes") + " of " + dname(doc) + " as bought");
@@ -1542,7 +1548,7 @@ function applyVol(change){
     var v = doc.vols[n] || (doc.vols[n] = { s:"", o:false, d:"", m:false });
     v.m = true;
     if("s" in change){ v.s = change.s; if(change.s === "read"){ if(!v.d) v.d = today(); } else { v.d = ""; v.r = 0; } }
-    if("o" in change) v.o = change.o;
+    if("o" in change){ v.o = change.o; if(change.o) delete v.no; else v.no = true; }
   });
   saveSeries(m.key); refreshCard(m.key); fillMenu(false);
 }
@@ -1563,7 +1569,7 @@ function placeBook(i, serName, vol){
   if(!doc){ doc = S.series[key] = { name:serName, kind:ui.kind, total:null, vols:{}, hidden:false }; }
   var rec = doc.vols[String(v)] || (doc.vols[String(v)] = { s:"", o:false, d:"", m:false });
   if(u.s === "read") rec.s = "read"; else if(u.s && rec.s!=="read") rec.s = u.s;
-  if(u.o) rec.o = true;
+  if(u.o){ rec.o = true; delete rec.no; }
   S.meta.aliases[normT(u.t)] = { k:key, v:String(v) };
   S.meta.unmatched.splice(i,1);
   saveSeries(key); saveMeta(); render();
