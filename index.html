@@ -494,7 +494,7 @@ html{overscroll-behavior-y:none}
     <label for="addName">Series name</label>
     <input id="addName" class="ser" placeholder="e.g. Dandadan" enterkeyhint="done">
     <div class="add-row">
-      <div><label for="addKind">Library</label><select id="addKind"><option value="manga">Manga</option><option value="novel">Novels</option><option value="comic">Comics</option></select></div>
+      <div><label for="addKind">Library</label><select id="addKind"><option value="manga">Manga</option><option value="light">Light novel</option><option value="prose">Novel</option><option value="comic">Comic</option></select></div>
       <div><label for="addTotal">Total volumes <span class="muted">(optional)</span></label><input id="addTotal" class="vn" type="number" min="1" inputmode="numeric" placeholder="Unknown"></div>
     </div>
     <label class="add-check"><input type="checkbox" id="addLookup" checked> Look up the cover, status and volume count</label>
@@ -1056,23 +1056,24 @@ function unlockScroll(){
 }
 function openAdd(){
   var s = document.getElementById("addSheet"); closeSheet();
-  document.getElementById("addKind").value = ui.kind || "manga";
+  document.getElementById("addKind").value = ui.kind === "novel" ? (ui.sub === "prose" ? "prose" : "light") : (ui.kind || "manga");
   s.dataset.open = "true"; lockScroll();
   setTimeout(function(){ document.getElementById("addName").focus(); }, 60);
 }
 function closeAdd(){ var s = document.getElementById("addSheet"); if(s.dataset.open !== "true") return; s.dataset.open = "false"; document.body.classList.remove("addopen"); unlockScroll(); }
 function submitAdd(){
   var nm = document.getElementById("addName").value.trim().slice(0,150), tt = parseInt(document.getElementById("addTotal").value,10);
-  var kind = document.getElementById("addKind").value, look = document.getElementById("addLookup").checked;
+  var kindSel = document.getElementById("addKind").value, look = document.getElementById("addLookup").checked;
+  var kind = (kindSel === "light" || kindSel === "prose") ? "novel" : kindSel;
   if(!nm){ document.getElementById("addName").focus(); return; }
   var key = slug(nm); if(!key) return;
   var existed = !!S.series[key];
   if(existed){ S.series[key].hidden = false; if(tt > 0){ S.series[key].total = tt; S.series[key].totalPin = true; } }
-  else S.series[key] = { name:nm, kind:kind, total: tt > 0 ? tt : null, totalPin: tt > 0 ? true : null, vols:{}, hidden:false };
+  else{ S.series[key] = { name:nm, kind:kind, total: tt > 0 ? tt : null, totalPin: tt > 0 ? true : null, vols:{}, hidden:false }; if(kindSel === "prose") S.series[key].sub = "prose"; }
   if(!existed && !(tt > 0)) delete S.series[key].totalPin;
   document.getElementById("addName").value = ""; document.getElementById("addTotal").value = "";
   closeAdd();
-  ui.kind = kindOf(S.series[key]); ui.filter = "all"; ui.q = ""; var qEl = document.getElementById("q"); if(qEl) qEl.value = "";
+  ui.kind = kindOf(S.series[key]); if(ui.kind === "novel") ui.sub = "all"; ui.filter = "all"; ui.q = ""; var qEl = document.getElementById("q"); if(qEl) qEl.value = "";
   saveSeries(key); render();
   showNotice((existed ? "Already on your shelf: " : "Added ") + "\u201c" + dname(S.series[key]) + "\u201d. It shows under Started once you mark a volume read." + (look && !existed ? " Looking it up\u2026" : ""), false);
   var card = document.querySelector('article.card[data-key="' + key.replace(/"/g,"") + '"]'); if(card) card.scrollIntoView({ block:"center", behavior:"smooth" });
@@ -1261,7 +1262,7 @@ function card(x){
     '<label for="per-'+esc(key)+'" title="For omnibus editions, such as 2 for books that each hold two volumes">Volumes per book</label>'+
     '<input id="per-'+esc(key)+'" type="number" min="1" max="20" data-per="'+esc(key)+'" value="'+(d.per>1?d.per:"")+'" placeholder="1">'+
     (d.per>1 ? '<label for="lastn-'+esc(key)+'" title="Needs a total. Use this when the last book holds a different number of volumes">Final book holds</label><input id="lastn-'+esc(key)+'" type="number" min="1" max="20" data-lastn="'+esc(key)+'" value="'+(d.lastN>0?d.lastN:"")+'" placeholder="'+perOf(d)+'">' : '')+
-    '<span class="spacer"></span>'+["manga","novel","comic"].filter(function(k){ return k!==ui.kind; }).map(function(k){ return '<button type="button" class="btn small" data-move="'+esc(key)+'" data-to="'+k+'">Move to '+KIND_NAME[k].toLowerCase()+'</button>'; }).join("")+'<button type="button" class="btn small danger" data-hide="'+esc(key)+'">Hide series</button><button type="button" class="btn small danger" data-delask="1">Delete\u2026</button><span class="delconf" hidden>Delete \u201c'+esc(dname(d))+'\u201d for good? <button type="button" class="btn small danger" data-delyes="'+esc(key)+'">Yes, delete</button> <button type="button" class="btn small" data-delno="1">Cancel</button></span></div>'+
+    '<span class="spacer"></span>'+SHOP_KINDS.filter(function(kk){ return kk[0] !== shopKindOf({ key:key, kind:kindOf(d) }); }).map(function(kk){ return '<button type="button" class="btn small" data-move="'+esc(key)+'" data-to="'+kk[0]+'">Move to '+kk[1].toLowerCase()+'</button>'; }).join("")+'<button type="button" class="btn small danger" data-hide="'+esc(key)+'">Hide series</button><button type="button" class="btn small danger" data-delask="1">Delete\u2026</button><span class="delconf" hidden>Delete \u201c'+esc(dname(d))+'\u201d for good? <button type="button" class="btn small danger" data-delyes="'+esc(key)+'">Yes, delete</button> <button type="button" class="btn small" data-delno="1">Cancel</button></span></div>'+
     '</div></article>';
 }
 function pinBtn(key,d){
@@ -1761,8 +1762,13 @@ document.addEventListener("click", function(e){
   if(b.dataset.sub){ ui.sub = b.dataset.sub; ui.filter = "started"; render(); return; }
   if(b.dataset.kind){ ui.kind = b.dataset.kind; ui.filter = "started"; ui.q = ""; render(); return; }
   if(b.dataset.move){
-    var mk=b.dataset.move; S.series[mk].kind = b.dataset.to; saveSeries(mk); render(); keepScroll();
-    showNotice("Moved “"+S.series[mk].name+"” to "+KIND_NAME[b.dataset.to]+".", false); return;
+    var mk=b.dataset.move, to=b.dataset.to, md=S.series[mk];
+    md.kind = (to === "light" || to === "prose") ? "novel" : to;
+    if(to === "prose") md.sub = "prose"; else delete md.sub;
+    if(md.kind === "novel") ui.sub = "all";
+    saveSeries(mk); render(); keepScroll();
+    var toName = { manga:"Manga", light:"Light novels", prose:"Novels", comic:"Comics" }[to];
+    showNotice("Moved \u201c"+dname(md)+"\u201d to "+toName+".", false); return;
   }
   if(b.dataset.vol){ openMenu(b); return; }
   if(b.dataset.usecount){ var uk = b.dataset.usecount; S.series[uk].total = null; S.series[uk].totalPin = false; saveSeries(uk); scrollY = window.scrollY; render(); keepScroll(); return; }
