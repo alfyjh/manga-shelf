@@ -291,6 +291,28 @@ body.ro :is(button,label.btn,label.sheet-item,select,input,textarea):not(.vol):n
 .pick{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
 .pick img{width:34px;height:48px;object-fit:cover;border-radius:4px;flex:none;background:var(--line)}
 .pick .pt{flex:1;min-width:0;font-size:13px}.pick .pt b{display:block;font-size:14px;overflow-wrap:anywhere}
+#fab{display:none;position:fixed;right:16px;bottom:calc(82px + var(--safe-b));z-index:55;width:56px;height:56px;border-radius:50%;border:0;background:var(--read);color:#fff;box-shadow:0 6px 18px rgba(0,0,0,.35);cursor:pointer;align-items:center;justify-content:center}
+#fab svg{width:26px;height:26px;fill:none;stroke:currentColor;stroke-width:2.6;stroke-linecap:round}
+#fab:active{transform:scale(.94)}
+.addsheet{display:none;position:fixed;inset:0;z-index:90;align-items:center;justify-content:center;padding:16px}
+.addsheet[data-open="true"]{display:flex}
+.add-panel{position:relative;width:min(440px,100%);box-sizing:border-box;background:var(--surface);color:var(--ink);border:1px solid var(--line);border-radius:16px;padding:18px 18px calc(18px + var(--safe-b));box-shadow:0 20px 50px rgba(0,0,0,.35)}
+.add-panel h2{margin:0 0 10px;font:700 20px var(--font-display)}
+.add-panel label{display:block;font-size:13px;font-weight:600;margin:10px 0 4px}
+.add-panel input.ser,.add-panel select,.add-panel input.vn{width:100%;box-sizing:border-box;font-size:16px}
+.add-row{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.add-panel .add-check{display:flex;gap:8px;align-items:center;font-weight:400;margin-top:14px}
+.add-actions{display:flex;gap:10px;justify-content:flex-end;margin-top:16px}
+.add-panel .sheet-grab{display:none}
+@media (max-width:700px){
+  #fab{display:flex}
+  .addsheet{align-items:flex-end;padding:0}
+  .add-panel{border-radius:16px 16px 0 0;border-width:1px 0 0}
+  .add-panel .sheet-grab{display:block}
+  .add-actions .btn{flex:1;min-height:44px}
+}
+body.addopen{overflow:hidden}
+body.ro #fab{display:none}
 #undoBar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--tabbar-h,0px) + var(--safe-b) + 14px);z-index:80;display:flex;align-items:center;gap:14px;background:var(--ink);color:var(--bg);padding:10px 14px 10px 16px;border-radius:999px;box-shadow:0 6px 20px rgba(0,0,0,.35);font-size:14px;max-width:calc(100vw - 24px)}
 #undoBar[hidden]{display:none}
 #undoBar button{all:unset;cursor:pointer;font-weight:700;color:var(--read);padding:2px 6px}
@@ -346,8 +368,9 @@ html{overscroll-behavior-y:none}
       <p id="sub">Loading your shelf…</p>
     </div>
     <div class="bar">
+      <button type="button" class="btn primary" id="addOpen" data-addopen="1"><span aria-hidden="true">+</span> Add series</button>
       <button type="button" class="btn" id="shopBtn" data-shop="1" aria-pressed="false">Shopping list</button>
-      <label class="btn primary" for="file">Import StoryGraph export</label>
+      <label class="btn" for="file">Import StoryGraph export</label>
       <input id="file" type="file" accept=".csv,text/csv" hidden>
       <label class="btn" for="infoFile">Import series info</label>
       <input id="infoFile" type="file" accept=".json,application/json" hidden>
@@ -373,15 +396,6 @@ html{overscroll-behavior-y:none}
   </details>
 
   <div id="settingsTop"></div>
-  <details>
-    <summary>Add a series by hand</summary>
-    <div class="row" style="border-top:0">
-      <input id="addName" class="ser" style="width:240px" placeholder="Series name" aria-label="Series name">
-      <input id="addTotal" class="vn" type="number" min="1" placeholder="Total" aria-label="Total volumes">
-      <button class="btn small" id="addBtn" type="button">Add series</button>
-    </div>
-  </details>
-
   <details id="hiddenBox" hidden>
     <summary id="hiddenSum">Hidden series</summary>
     <div id="hiddenList"></div>
@@ -450,6 +464,22 @@ html{overscroll-behavior-y:none}
 </div>
 <datalist id="serList"></datalist>
 
+<button type="button" id="fab" data-addopen="1" aria-label="Add a series"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg></button>
+<div class="addsheet" id="addSheet" role="dialog" aria-modal="true" aria-labelledby="addTitle" data-open="false">
+  <div class="sheet-bg" data-addclose="1"></div>
+  <form class="add-panel" id="addForm" autocomplete="off">
+    <div class="sheet-grab" aria-hidden="true"></div>
+    <h2 id="addTitle">Add a series</h2>
+    <label for="addName">Series name</label>
+    <input id="addName" class="ser" placeholder="e.g. Dandadan" enterkeyhint="done">
+    <div class="add-row">
+      <div><label for="addKind">Library</label><select id="addKind"><option value="manga">Manga</option><option value="novel">Novels</option><option value="comic">Comics</option></select></div>
+      <div><label for="addTotal">Total volumes <span class="muted">(optional)</span></label><input id="addTotal" class="vn" type="number" min="1" inputmode="numeric" placeholder="Unknown"></div>
+    </div>
+    <label class="add-check"><input type="checkbox" id="addLookup" checked> Look up the cover, status and volume count</label>
+    <div class="add-actions"><button type="button" class="btn" data-addclose="1">Cancel</button><button type="submit" class="btn primary" id="addBtn">Add series</button></div>
+  </form>
+</div>
 <div id="offTag" hidden role="status"></div>
 <div id="undoBar" hidden role="status"><span id="undoMsg"></span><button type="button" id="undoBtn">Undo</button></div>
 <div id="ptr" aria-hidden="true"><svg viewBox="0 0 32 32"><circle class="track" cx="16" cy="16" r="11"/><circle class="arc" cx="16" cy="16" r="11" stroke-dasharray="69.1" stroke-dashoffset="69.1" transform="rotate(-90 16 16)"/></svg></div><div class="sr-only" id="ptrSay" role="status" aria-live="polite" style="position:absolute;left:-9999px"></div>
@@ -956,6 +986,32 @@ function updateTabbar(){
     if(id !== "more") t.setAttribute("aria-current", String(on));
   });
 }
+function openAdd(){
+  var s = document.getElementById("addSheet"); closeSheet();
+  document.getElementById("addKind").value = ui.kind || "manga";
+  s.dataset.open = "true"; document.body.classList.add("addopen");
+  setTimeout(function(){ document.getElementById("addName").focus(); }, 60);
+}
+function closeAdd(){ var s = document.getElementById("addSheet"); if(s.dataset.open !== "true") return; s.dataset.open = "false"; document.body.classList.remove("addopen"); }
+function submitAdd(){
+  var nm = document.getElementById("addName").value.trim().slice(0,150), tt = parseInt(document.getElementById("addTotal").value,10);
+  var kind = document.getElementById("addKind").value, look = document.getElementById("addLookup").checked;
+  if(!nm){ document.getElementById("addName").focus(); return; }
+  var key = slug(nm); if(!key) return;
+  var existed = !!S.series[key];
+  if(existed){ S.series[key].hidden = false; if(tt > 0){ S.series[key].total = tt; S.series[key].totalPin = true; } }
+  else S.series[key] = { name:nm, kind:kind, total: tt > 0 ? tt : null, totalPin: tt > 0 ? true : null, vols:{}, hidden:false };
+  if(!existed && !(tt > 0)) delete S.series[key].totalPin;
+  document.getElementById("addName").value = ""; document.getElementById("addTotal").value = "";
+  closeAdd();
+  ui.kind = kindOf(S.series[key]); ui.filter = "all"; ui.q = ""; var qEl = document.getElementById("q"); if(qEl) qEl.value = "";
+  saveSeries(key); render();
+  showNotice((existed ? "Already on your shelf: " : "Added ") + "\u201c" + dname(S.series[key]) + "\u201d. It shows under Started once you mark a volume read." + (look && !existed ? " Looking it up\u2026" : ""), false);
+  var card = document.querySelector('article.card[data-key="' + key.replace(/"/g,"") + '"]'); if(card) card.scrollIntoView({ block:"center", behavior:"smooth" });
+  if(look && !existed) runLookups([key]);
+}
+document.addEventListener("submit", function(e){ if(e.target && e.target.id === "addForm"){ e.preventDefault(); submitAdd(); } });
+document.addEventListener("keydown", function(e){ if(e.key === "Escape") closeAdd(); });
 function openSheet(){ var s = document.getElementById("sheet"); s.dataset.open = "true"; var f = s.querySelector("button.sheet-item"); if(f) f.focus(); document.querySelector('[data-tab="more"]').setAttribute("aria-expanded","true"); }
 function closeSheet(){ var s = document.getElementById("sheet"); if(s.dataset.open !== "true") return; s.dataset.open = "false"; var m = document.querySelector('[data-tab="more"]'); m.setAttribute("aria-expanded","false"); m.focus(); }
 function render(){
@@ -1572,16 +1628,8 @@ document.addEventListener("click", function(e){
     S.meta.dismissed = S.meta.dismissed.slice(-3000);
     S.meta.unmatched = S.meta.unmatched.filter(function(u){ return u.k!=="manga"; }); saveMeta(); render(); return;
   }
-  if(b.id === "addBtn"){
-    var nm = document.getElementById("addName").value.trim(), tt = parseInt(document.getElementById("addTotal").value,10);
-    if(!nm){ showNotice("Type a series name first.", true); return; }
-    var key = slug(nm);
-    if(S.series[key]){ S.series[key].hidden=false; if(tt>0) S.series[key].total=tt; }
-    else S.series[key] = { name:nm, kind:ui.kind, total: tt>0 ? tt : null, vols:{}, hidden:false };
-    document.getElementById("addName").value=""; document.getElementById("addTotal").value="";
-    ui.filter = "all"; saveSeries(key); render();
-    showNotice("Added “"+S.series[key].name+"”. It will show under Started once you mark a volume read.", false);
-  }
+  if(b.dataset.addopen){ openAdd(); return; }
+  if(b.dataset.addclose){ closeAdd(); return; }
 });
 document.addEventListener("change", function(e){
   var t = e.target;
