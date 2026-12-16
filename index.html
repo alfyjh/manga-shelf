@@ -1917,6 +1917,16 @@ var ANI_QUERY = "query ($search: String) { Page(perPage: 6) { media(search: $sea
 var ANI_ID_QUERY = "query ($id: Int) { Media(id: $id, type: MANGA) { id siteUrl format status volumes description(asHtml: false) coverImage { large } title { romaji english } synonyms } }";
 var ANI_STATUS = { FINISHED:"finished", RELEASING:"ongoing", HIATUS:"hiatus", NOT_YET_RELEASED:"announced", CANCELLED:"finished" };
 function sleep(ms){ return new Promise(function(r){ setTimeout(r, ms); }); }
+/* edition wording ("3-in-1", "Omnibus", "Deluxe", "Box Set") isn't part of the title, so leave it out of searches */
+function cleanQuery(s){
+  var t = String(s || "").replace(/\(?\b\d\s*-?\s*in\s*-?\s*1\b\)?/ig, " ")
+    .replace(/\([^)]*\b(?:omnibus|deluxe|box ?set|collector'?s?|complete|hardcover|library|edition)\b[^)]*\)/ig, " ")
+    .replace(/\b(?:omnibus|deluxe edition|box ?set|collector'?s edition)\b/ig, " ")
+    .replace(/[,\s]*\bvol(?:ume)?\.?\s*\d+\b/ig, " ").replace(/\bedition\b/ig, " ").replace(/[()]/g, " ")
+    .replace(/\s+/g, " ").replace(/[\s,:\-\u2013]+$/, "").trim();
+  return t || String(s || "").trim();
+}
+function inOneOf(s){ var m = /\b(\d)\s*-?\s*in\s*-?\s*1\b/i.exec(String(s||"")); return m ? parseInt(m[1],10) : 0; }
 function normS(s){ return String(s||"").toLowerCase().replace(/[^a-z0-9]+/g," ").trim(); }
 function simil(a,b){
   a = normS(a); b = normS(b); if(!a || !b) return 0; if(a === b) return 1;
@@ -1940,7 +1950,7 @@ var coverJob = false;
 /* one request can carry several searches (aliases), so a whole shelf is a handful of calls */
 async function aniMany(names){
   var vars = {}, decl = [], body = [];
-  names.forEach(function(nm,i){ vars["s"+i] = nm; decl.push("$s"+i+":String"); body.push("r"+i+": Page(perPage:6){ media(search:$s"+i+", type:MANGA, sort:SEARCH_MATCH){ id siteUrl volumes coverImage { large } title { romaji english } synonyms } }"); });
+  names.forEach(function(nm,i){ nm = cleanQuery(nm); vars["s"+i] = nm; decl.push("$s"+i+":String"); body.push("r"+i+": Page(perPage:6){ media(search:$s"+i+", type:MANGA, sort:SEARCH_MATCH){ id siteUrl volumes coverImage { large } title { romaji english } synonyms } }"); });
   var q = "query(" + decl.join(",") + "){ " + body.join(" ") + " }";
   for(var tries=0; tries<4; tries++){
     var r;
@@ -1978,6 +1988,7 @@ async function backfillCovers(){
   }finally{ coverJob = false; }
 }
 async function aniSearch(name){
+  name = cleanQuery(name);
   for(var tries=0; tries<3; tries++){
     var r;
     try{ r = await fetch("https://graphql.anilist.co", { method:"POST", headers:{ "Content-Type":"application/json", "Accept":"application/json" }, body:JSON.stringify({ query:ANI_QUERY, variables:{ search:name } }) }); }
@@ -1994,6 +2005,7 @@ async function aniSearch(name){
 }
 /* Open Library: regular novels. Only the typed title is sent. */
 async function olSearch(q){
+  q = cleanQuery(q);
   try{
     var r = await fetch("https://openlibrary.org/search.json?fields=key,title,subtitle,author_name,first_publish_year,cover_i&limit=24&q=" + encodeURIComponent(q));
     if(!r.ok) return [];
@@ -2025,7 +2037,8 @@ async function aniById(id){
 }
 async function lookupSeries(key, forced){
   var doc = S.series[key]; if(!doc) return "skip";
-  var old = doc.info || {}, q = old.q || doc.name;
+  var old = doc.info || {}, q = cleanQuery(old.q || doc.name);
+  if(!doc.per && inOneOf(doc.name) > 1) doc.per = inOneOf(doc.name);
   if(old.pinned && !forced){ old.at = new Date().toISOString(); doc.info = old; saveSeries(key); return "ok"; }
   var media;
   if(forced) media = [forced];
