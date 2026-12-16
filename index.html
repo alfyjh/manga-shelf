@@ -1217,6 +1217,10 @@ function card(x){
   var d=x.d, a=x.a, key=x.k;
   var pct = a.count ? Math.round(100*a.read/a.count) : 0;
   var parts = [];
+  if(singleBook(d)){
+    if(a.gaps.length) parts.push('<span class="buy"><b>To buy</b></span>');
+    else if(a.toRead.length) parts.push('<span class="read"><b>Ready to read</b></span>');
+  }else{
   if(a.reading.length) parts.push('<span><b>Reading:</b> '+vw(d)+' '+labelList(d,a.reading)+'</span>');
   if(a.toRead.length) parts.push('<span class="read"><b>Read next:</b> '+vw(d)+' '+uLabel(d,a.toRead[0])+(a.toRead.length>1 ? ' <span style="color:var(--muted)">(+'+(a.toRead.length-1)+' more owned)</span>' : '')+'</span>');
   if(a.gaps.length && effTotal(d)){
@@ -1224,7 +1228,8 @@ function card(x){
   }else if(!effTotal(d) && a.extra){
     parts.push('<span class="buy"><b>Next:</b> '+vw(d)+' '+uLabel(d,a.extra)+' (if out)</span>');
   }
-  if(a.done) parts = ['<span class="read"><b>Finished</b></span>'];
+  }
+  if(a.done) parts = singleBook(d) ? [] : ['<span class="read"><b>Finished</b></span>'];
   var cells = a.cells.map(function(k){ return cell(key,k,a.uv[k],false,d); });
   if(a.extra) cells.push(cell(key,a.extra,null,true,d));
   var open = !!ui.open[key];
@@ -1411,7 +1416,7 @@ function buyEntries(){
     var ints = vols.filter(function(x){ return Number.isInteger(x); }), other = vols.filter(function(x){ return !Number.isInteger(x); });
     var parts = multi ? vols.map(function(u){ return uLabel(doc,u); }) : ranges(ints).concat(other.map(String));
     if(extra) parts.push(uLabel(doc,extra) + " (if out)");
-    out.push({ key:k, name:dname(doc), started:!!a.started, kind:kindOf(doc), vols:vols, extra:extra, count:n, text:vw(doc) + " " + parts.join(", ") });
+    out.push({ key:k, name:dname(doc), started:!!a.started, kind:kindOf(doc), vols:vols, extra:extra, count:n, text:singleBook(doc) ? "" : vw(doc) + " " + parts.join(", ") });
   });
   out.sort(function(a,b){ var fa = S.series[a.key].fav ? 1 : 0, fb = S.series[b.key].fav ? 1 : 0; return fa !== fb ? fb - fa : a.name.localeCompare(b.name); });
   return out;
@@ -1428,7 +1433,7 @@ function shopText(list){
       var g = items.filter(function(e){ return e.kind === k; });
       if(!g.length) return;
       lines.push(KIND_NAME[k]);
-      g.forEach(function(e){ lines.push("- " + e.name + ": " + e.text); });
+      g.forEach(function(e){ lines.push("- " + e.name + (e.text ? ": " + e.text : "")); });
     });
   });
   return lines.join("\n");
@@ -1499,7 +1504,7 @@ function markBoughtVol(key,u){
     v.o = true; v.m = true; delete v.no;
   });
   saveSeries(key); refreshCard(key); renderShop();
-  offerUndo(key, snap, "Marked " + vw(doc) + " " + uLabel(doc,u) + " as bought");
+  offerUndo(key, snap, (singleBook(doc) ? "Marked \u201c" + dname(doc) + "\u201d as bought" : "Marked " + vw(doc) + " " + uLabel(doc,u) + " as bought"));
 }
 function markBought(key){
   var doc = S.series[key]; if(!doc) return;
@@ -1562,7 +1567,7 @@ function fillMenu(focusFirst){
   var doc = S.series[m.key], v = unitView(doc).vols[m.vol] || { s:"", o:false };
   var cur = v.s === "read" ? "read" : v.s === "reading" ? "reading" : "";
   m.el.setAttribute("aria-label", dname(doc) + " volume " + uLabel(doc,m.vol));
-  m.el.innerHTML = '<div class="mh">'+esc(dname(doc))+' \u00b7 '+vw(doc)+' '+esc(uLabel(doc,m.vol))+'</div>'+
+  m.el.innerHTML = '<div class="mh">'+esc(dname(doc))+(singleBook(doc) ? '' : ' \u00b7 '+vw(doc)+' '+esc(uLabel(doc,m.vol)))+'</div>'+
     '<div class="mg" role="group" aria-label="Read status">'+
     [["","Not read"],["reading","Reading"],["read","Read"]].map(function(o){ return '<button type="button" data-mstatus="'+o[0]+'" aria-pressed="'+(cur===o[0])+'">'+o[1]+'</button>'; }).join("")+'</div>'+
     (cur==="read" && v.r ? '<div class="mr" role="img" aria-label="Your rating: '+fmtRate(v.r)+' out of 5">'+starsHtml(v.r)+'</div>' : '')+
@@ -2022,7 +2027,7 @@ async function aniMany(names){
 }
 async function backfillCovers(){
   if(coverJob || !store) return;
-  var keys = Object.keys(S.series).filter(function(k){ var d = S.series[k], i = d.info; return !d.hidden && i && !i.nf && !i.cover && !i.coverAt && kindOf(d) !== "comic"; });
+  var keys = Object.keys(S.series).filter(function(k){ var d = S.series[k], i = d.info; return !d.hidden && i && !i.nf && !i.cover && !i.coverAt && kindOf(d) !== "comic" && !(kindOf(d) === "novel" && subOf(d) === "prose"); });
   if(!keys.length) return;
   coverJob = true;
   try{
@@ -2071,7 +2076,7 @@ async function olSearch(q){
     (j.docs || []).filter(function(d){ return d && d.title && /^\/works\/OL\d+W$/.test(d.key || "") && !/summary|review|study guide|analysis|workbook|trivia|companion|sparknotes|cliffs|collection|box ?set|omnibus/i.test(d.title + " " + (d.subtitle || "")); }).forEach(function(d){
       /* light novels come back one result per volume, so fold "Title, Vol. 3" into one entry for the whole series */
       var base = String(d.title).replace(/\s*[,:\-–(]?\s*(?:vol(?:ume)?\.?|book|part|no\.?|#)\s*\d+[\s\S]*$/i, "").replace(/\s+\d{1,2}\s*$/, "").replace(/\s*\((?:light )?novels?\)\s*$/i, "").replace(/\s*--\s*/g, " \u2013 ").trim() || d.title;
-      var k = normS(base);
+      var k = normS(base).replace(/^(?:the|a|an) /, "");
       var qt = normS(q).split(" ").filter(function(t){ return t.length > 1; }), nb = " " + normS(base + " " + (d.author_name || []).join(" ")) + " ";
       if(qt.length && qt.filter(function(t){ return nb.indexOf(" " + t) >= 0; }).length < Math.ceil(qt.length / 2) && simil(q, base) < 0.5) return;
       if(seen[k]){ seen[k].vols++; if(!seen[k].coverImage.large && d.cover_i) seen[k].coverImage.large = "https://covers.openlibrary.org/b/id/" + (d.cover_i|0) + "-M.jpg"; return; }
@@ -2097,8 +2102,15 @@ async function lookupSeries(key, forced){
   var old = doc.info || {}, q = cleanQuery(old.q || doc.name);
   if(!doc.per && inOneOf(doc.name) > 1) doc.per = inOneOf(doc.name);
   if(old.pinned && !forced){ old.at = new Date().toISOString(); doc.info = old; saveSeries(key); return "ok"; }
-  var media;
+  var media, autoSc = null, prose = kindOf(doc) === "novel" && subOf(doc) === "prose";
+  /* regular novels aren't on AniList (that's manga and light novels), so they're matched on Open Library by title and author */
+  if(!forced && prose){
+    var olr = await olSearch(q), au = normS(doc.au || "");
+    var scored = olr.map(function(m){ var t = (m.title && m.title.english) || ""; return { m:m, sc:simil(q, t) + (au && m.author && normS(m.author).indexOf(au.split(" ")[0]) >= 0 ? 0.15 : 0) }; }).sort(function(x,y){ return y.sc - x.sc; });
+    if(scored.length && scored[0].sc >= 0.6){ forced = Object.assign({}, scored[0].m, { title:{ english:dname(doc), romaji:null } }); autoSc = scored[0].sc; }
+  }
   if(forced) media = [forced];
+  else if(prose) media = [];
   else if(old.aid){ var pm = await aniById(old.aid); media = pm ? [pm] : await aniSearch(q); }
   else media = await aniSearch(q);
   var user = old.user || {};
@@ -2127,7 +2139,7 @@ async function lookupSeries(key, forced){
     info.desc = user.desc ? old.desc : cap(tidyDesc(best.description),400);
     info.cover = safeCover(best.coverImage && best.coverImage.large) || old.cover || "";
     info.upcoming = old.upcoming || "";
-    info.conf = (forced || info.aid) ? "high" : sc >= 0.85 ? "high" : sc >= 0.6 ? "medium" : "low";
+    info.conf = (autoSc !== null && autoSc < 0.85) ? "medium" : (forced || info.aid) ? "high" : sc >= 0.85 ? "high" : sc >= 0.6 ? "medium" : "low";
     info.sources = (typeof best.siteUrl === "string" && best.siteUrl.indexOf("https://") === 0) ? [{ title:best.ol ? "Open Library" : "AniList", url:best.siteUrl }] : [];
     ((forced || changed) ? [] : (old.sources || [])).forEach(function(s){ if(info.sources.length < 4 && s && s.url && s.title !== "AniList" && !info.sources.some(function(x){ return x.url === s.url; })) info.sources.push(s); });
   }else{
