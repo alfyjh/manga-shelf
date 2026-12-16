@@ -2127,7 +2127,7 @@ async function refreshShelf(){
 }
 if(isStandalone()){
   document.addEventListener("touchstart", function(e){
-    var open = document.getElementById("sheet").dataset.open === "true" || document.querySelector("#volMenu:not([hidden])");
+    var open = scrollLockY !== null || document.querySelector("#volMenu:not([hidden])");
     ptr.on = !ptr.busy && !open && window.scrollY <= 0 && e.touches.length === 1 && !e.target.closest("input,textarea,select");
     if(ptr.on){ ptr.y0 = e.touches[0].clientY; ptr.dy = 0; ptr.armed = false; }
   }, { passive:true });
