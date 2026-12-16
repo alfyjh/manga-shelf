@@ -70,6 +70,11 @@ button{cursor:pointer}
 .stat b{display:block;font:700 26px/1.1 var(--font-display);font-variant-numeric:tabular-nums}
 .stat span{color:var(--muted);font-size:13px}
 .seg{display:flex;gap:0;border:1px solid var(--line);border-radius:10px;overflow:hidden;background:var(--surface);align-self:flex-start}
+.seg[hidden]{display:none}
+.seg.sub{margin:8px 0 0;align-self:stretch}
+.seg.sub .seg-btn{white-space:nowrap;justify-content:center}
+.seg.sub .seg-btn{min-width:0;flex:1;padding:6px 14px;font-size:14px;flex-direction:row;align-items:baseline;gap:6px}
+.seg.sub .seg-btn small{font-size:12px}
 .seg-btn{border:0;background:transparent;padding:9px 18px;font:600 15px var(--font-display);display:flex;flex-direction:column;align-items:flex-start;gap:0;min-width:130px}
 .seg-btn small{font:400 12px var(--font-body);opacity:.75}
 .seg-btn[aria-pressed="true"]{background:var(--read);color:var(--read-ink)}
@@ -287,7 +292,7 @@ details[open] summary{margin-bottom:10px}
 .card[data-level="titles"] .cov{width:34px;height:48px}
 /* read-only while showing the saved copy (offline, or until GitHub has answered) */
 body.ro .vol,body.ro .pin{pointer-events:none}
-body.ro :is(button,label.btn,label.sheet-item,select,input,textarea):not(.vol):not(.pin):not([data-kind],[data-tab],[data-shop],[data-toggle],[data-filter],[data-sheetclose],[data-retry],[data-signout],[data-reconnect],#q){pointer-events:none;opacity:.5}
+body.ro :is(button,label.btn,label.sheet-item,select,input,textarea):not(.vol):not(.pin):not([data-kind],[data-sub],[data-tab],[data-shop],[data-toggle],[data-filter],[data-sheetclose],[data-retry],[data-signout],[data-reconnect],#q){pointer-events:none;opacity:.5}
 .ctl{display:contents}
 .picks:empty{display:none}
 .pick{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
@@ -382,6 +387,7 @@ html{overscroll-behavior-y:none}
   </header>
 
   <div class="seg" id="kinds" role="group" aria-label="Library"></div>
+  <div class="seg sub" id="subkinds" role="group" aria-label="Kind of novel" hidden></div>
   <div id="notice"></div>
   <div id="roBar"></div>
   
@@ -533,10 +539,13 @@ function effTotal(doc){
 
 var lookup = { running:false, current:"" };
 var STATUS = { ongoing:"Ongoing", finished:"Finished", hiatus:"On hiatus", announced:"Announced", unknown:"Status unknown" };
-var ui = { filter:"started", q:"", kind:"manga", open:{}, view:"compact", shop:false, shopNext:false, shopOpen:{} };
+var ui = { sub:"all", filter:"started", q:"", kind:"manga", open:{}, view:"compact", shop:false, shopNext:false, shopOpen:{} };
 function kindOf(doc){ return doc.kind === "novel" ? "novel" : doc.kind === "comic" ? "comic" : "manga"; }
 var KIND_NAME = { manga:"Manga", novel:"Novels", comic:"Comics" };
-function visibleKeys(){ return Object.keys(S.series).filter(function(k){ return !S.series[k].hidden && kindOf(S.series[k]) === ui.kind; }); }
+/* novels split into light novels (numbered volumes) and regular novels; unset counts as light, since that's what volume series are */
+function subOf(doc){ return doc.sub === "prose" ? "prose" : "light"; }
+function vw(doc){ return kindOf(doc) === "novel" && subOf(doc) === "prose" ? "Book" : "Vol"; }
+function visibleKeys(){ return Object.keys(S.series).filter(function(k){ var d = S.series[k]; return !d.hidden && kindOf(d) === ui.kind && (ui.kind !== "novel" || ui.sub === "all" || subOf(d) === ui.sub); }); }
 function guessKind(title, tags, via){
   if(/\(novel\)|light novel/i.test(title)) return "novel";
   if(/manga|manhwa|manhua|webtoon/i.test(tags||"")) return "manga";
@@ -981,7 +990,18 @@ var GLYPH = { read:"✓", "read readnoown":"✓", reading:"▸", owned:"●", wa
 var LABEL = { read:"read, owned", "read readnoown":"read, not owned", reading:"reading", owned:"owned, not read yet", want:"on your to-read list, not owned", none:"not owned", extra:"next volume, if it exists" };
 
 /* ---------- render ---------- */
+function renderSub(){
+  var el = document.getElementById("subkinds"); if(!el) return;
+  el.hidden = ui.kind !== "novel"; if(el.hidden) return;
+  var ks = Object.keys(S.series).filter(function(k){ var d = S.series[k]; return !d.hidden && kindOf(d) === "novel"; });
+  var n = { all:ks.length, light:ks.filter(function(k){ return subOf(S.series[k]) === "light"; }).length };
+  n.prose = n.all - n.light;
+  el.innerHTML = [["all","All"],["light","Light novels"],["prose","Novels"]].map(function(p){
+    return '<button type="button" class="seg-btn" data-sub="'+p[0]+'" aria-pressed="'+(ui.sub===p[0])+'">'+p[1]+'<small>'+n[p[0]]+'</small></button>';
+  }).join("");
+}
 function renderKinds(){
+  renderSub();
   var el = document.getElementById("kinds");
   el.innerHTML = [["manga","Manga"],["novel","Novels"],["comic","Comics"]].map(function(p){
     var ks = Object.keys(S.series).filter(function(k){ var d=S.series[k]; return !d.hidden && kindOf(d)===p[0]; });
@@ -1183,12 +1203,12 @@ function card(x){
   var d=x.d, a=x.a, key=x.k;
   var pct = a.count ? Math.round(100*a.read/a.count) : 0;
   var parts = [];
-  if(a.reading.length) parts.push('<span><b>Reading:</b> Vol '+labelList(d,a.reading)+'</span>');
-  if(a.toRead.length) parts.push('<span class="read"><b>Read next:</b> Vol '+uLabel(d,a.toRead[0])+(a.toRead.length>1 ? ' <span style="color:var(--muted)">(+'+(a.toRead.length-1)+' more owned)</span>' : '')+'</span>');
+  if(a.reading.length) parts.push('<span><b>Reading:</b> '+vw(d)+' '+labelList(d,a.reading)+'</span>');
+  if(a.toRead.length) parts.push('<span class="read"><b>Read next:</b> '+vw(d)+' '+uLabel(d,a.toRead[0])+(a.toRead.length>1 ? ' <span style="color:var(--muted)">(+'+(a.toRead.length-1)+' more owned)</span>' : '')+'</span>');
   if(a.gaps.length && effTotal(d)){
-    parts.push('<span class="buy"><b>To buy:</b> Vol '+labelList(d,a.gaps)+'</span>');
+    parts.push('<span class="buy"><b>To buy:</b> '+vw(d)+' '+labelList(d,a.gaps)+'</span>');
   }else if(!effTotal(d) && a.extra){
-    parts.push('<span class="buy"><b>Next:</b> Vol '+uLabel(d,a.extra)+' (if out)</span>');
+    parts.push('<span class="buy"><b>Next:</b> '+vw(d)+' '+uLabel(d,a.extra)+' (if out)</span>');
   }
   if(a.done) parts = ['<span class="read"><b>Finished</b></span>'];
   var cells = a.cells.map(function(k){ return cell(key,k,a.uv[k],false,d); });
@@ -1273,7 +1293,7 @@ function infoBlock(key,d){
   out += '<details class="fix" data-fix="'+esc(key)+'"><summary>Fix info</summary>'+
     (true ? '<div class="row" style="border-top:0"><input id="sq-'+esc(key)+'" class="ser" style="width:240px" value="'+esc((i&&i.q)||d.name)+'" aria-label="Search for"><button type="button" class="btn small" data-lookup="'+esc(key)+'">Look up again</button><button type="button" class="btn small" data-pickfind="'+esc(key)+'">Search &amp; choose</button></div><div id="pk-'+esc(key)+'" class="picks" aria-live="polite"></div>' : '')+
     '<div class="row"><input id="ti-'+esc(key)+'" class="ser" style="width:260px" value="'+esc(dname(d))+'" aria-label="Title shown"><span class="muted" style="font-size:12px">Title shown. Imports still match on \u201c'+esc(d.name)+'\u201d.</span></div>'+
-    '<div class="row"><select id="st-'+esc(key)+'" aria-label="Status">'+opts+'</select></div>'+
+    '<div class="row"><select id="st-'+esc(key)+'" aria-label="Status">'+opts+'</select>'+(kindOf(d)==="novel" ? '<select id="sb-'+esc(key)+'" aria-label="Kind of novel"><option value="light"'+(subOf(d)==="light"?' selected':'')+'>Light novel</option><option value="prose"'+(subOf(d)==="prose"?' selected':'')+'>Regular novel</option></select>' : '')+'</div>'+
     '<div class="row"><textarea id="ds-'+esc(key)+'" aria-label="Description">'+esc((i&&i.desc)||"")+'</textarea></div>'+
     '<div class="row"><button type="button" class="btn small" data-saveinfo="'+esc(key)+'">Save my edits</button><span class="muted" style="font-size:12px">What you set here (title, status, description) is never overwritten by a lookup. A volume count you type in Total volumes is pinned and wins over the lookup. Leave it empty to use the lookup\u2019s count.</span></div></details>';
   return '<div class="info">'+out+'</div>';
@@ -1376,7 +1396,7 @@ function buyEntries(){
     var ints = vols.filter(function(x){ return Number.isInteger(x); }), other = vols.filter(function(x){ return !Number.isInteger(x); });
     var parts = multi ? vols.map(function(u){ return uLabel(doc,u); }) : ranges(ints).concat(other.map(String));
     if(extra) parts.push(uLabel(doc,extra) + " (if out)");
-    out.push({ key:k, name:dname(doc), started:!!a.started, kind:kindOf(doc), vols:vols, extra:extra, count:n, text:"Vol " + parts.join(", ") });
+    out.push({ key:k, name:dname(doc), started:!!a.started, kind:kindOf(doc), vols:vols, extra:extra, count:n, text:vw(doc) + " " + parts.join(", ") });
   });
   out.sort(function(a,b){ var fa = S.series[a.key].fav ? 1 : 0, fb = S.series[b.key].fav ? 1 : 0; return fa !== fb ? fb - fa : a.name.localeCompare(b.name); });
   return out;
@@ -1433,8 +1453,8 @@ function shopItem(e){
   var name = multi
     ? '<button type="button" class="shop-toggle" data-shoptoggle="' + esc(e.key) + '" aria-expanded="' + open + '"><span class="chev" aria-hidden="true">\u25B8</span>' + fav + esc(e.name) + '</button>'
     : '<span class="shop-name">' + fav + esc(e.name) + '</span>';
-  var units = e.vols.map(function(u){ return { u:u, label:"Vol " + uLabel(doc,u) }; });
-  if(e.extra) units.push({ u:e.extra, label:"Vol " + uLabel(doc,e.extra) + " (if out)" });
+  var units = e.vols.map(function(u){ return { u:u, label:vw(doc) + " " + uLabel(doc,u) }; });
+  if(e.extra) units.push({ u:e.extra, label:vw(doc) + " " + uLabel(doc,e.extra) + " (if out)" });
   var list = multi ? '<ul class="shop-vol-list"' + (open ? '' : ' hidden') + '>' + units.map(function(x){
     return '<li><span>' + esc(x.label) + '</span><button type="button" class="btn small" data-boughtvol="' + esc(e.key) + '" data-u="' + esc(String(x.u)) + '" aria-label="Mark ' + esc(x.label) + ' as bought">Mark bought</button></li>';
   }).join("") + '</ul>' : '';
@@ -1464,7 +1484,7 @@ function markBoughtVol(key,u){
     v.o = true; v.m = true; delete v.no;
   });
   saveSeries(key); refreshCard(key); renderShop();
-  offerUndo(key, snap, "Marked Vol " + uLabel(doc,u) + " as bought");
+  offerUndo(key, snap, "Marked " + vw(doc) + " " + uLabel(doc,u) + " as bought");
 }
 function markBought(key){
   var doc = S.series[key]; if(!doc) return;
@@ -1527,7 +1547,7 @@ function fillMenu(focusFirst){
   var doc = S.series[m.key], v = unitView(doc).vols[m.vol] || { s:"", o:false };
   var cur = v.s === "read" ? "read" : v.s === "reading" ? "reading" : "";
   m.el.setAttribute("aria-label", dname(doc) + " volume " + uLabel(doc,m.vol));
-  m.el.innerHTML = '<div class="mh">'+esc(dname(doc))+' \u00b7 Vol '+esc(uLabel(doc,m.vol))+'</div>'+
+  m.el.innerHTML = '<div class="mh">'+esc(dname(doc))+' \u00b7 '+vw(doc)+' '+esc(uLabel(doc,m.vol))+'</div>'+
     '<div class="mg" role="group" aria-label="Read status">'+
     [["","Not read"],["reading","Reading"],["read","Read"]].map(function(o){ return '<button type="button" data-mstatus="'+o[0]+'" aria-pressed="'+(cur===o[0])+'">'+o[1]+'</button>'; }).join("")+'</div>'+
     (cur==="read" && v.r ? '<div class="mr" role="img" aria-label="Your rating: '+fmtRate(v.r)+' out of 5">'+starsHtml(v.r)+'</div>' : '')+
@@ -1663,6 +1683,7 @@ document.addEventListener("click", function(e){
   if(b.dataset.signout){ try{ localStorage.removeItem("ms-token"); localStorage.removeItem("ms-cache"); }catch(e){} location.reload(); return; }
   if(b.dataset.retry){ document.getElementById("notice").innerHTML=""; boot(); return; }
   if(b.dataset.filter){ ui.filter = b.dataset.filter; render(); return; }
+  if(b.dataset.sub){ ui.sub = b.dataset.sub; ui.filter = "started"; render(); return; }
   if(b.dataset.kind){ ui.kind = b.dataset.kind; ui.filter = "started"; ui.q = ""; render(); return; }
   if(b.dataset.move){
     var mk=b.dataset.move; S.series[mk].kind = b.dataset.to; saveSeries(mk); render(); keepScroll();
@@ -2059,6 +2080,7 @@ async function lookupSeries(key, forced){
   if(forced && forced.ol){ info.pinned = true; if(forced.author && !doc.au) doc.au = forced.author.slice(0,120); } else if(forced) info.aid = forced.id; else if(old.aid && media.length && media[0].id === old.aid) info.aid = old.aid;
   if(media.length){
     var isNov = kindOf(doc) === "novel";
+    if(isNov && forced && forced.ol && forced.format === "NOVEL") doc.sub = "prose";
     var adj = function(m){ return scoreMedia(q,m) + (isNov ? (m.format === "NOVEL" ? 0.15 : m.format ? -0.15 : 0) : 0); };
     var best = forced || media.slice().sort(function(a,b){ return adj(b) - adj(a); })[0], sc = scoreMedia(q,best);
     var oldId = old.aid || ((old.sources || []).map(function(s){ var m = /anilist\.co\/manga\/(\d+)/.exec(s && s.url || ""); return m ? +m[1] : 0; }).filter(Boolean)[0]) || 0;
@@ -2113,6 +2135,7 @@ function saveInfoEdits(key){
   if(ti && ti !== dname(doc)){ if(ti === doc.name) delete doc.title; else doc.title = ti; doc.titleUser = true; }
   if(st !== (i.status||"")){ i.status = st; i.user.status = true; }
   if(ds !== (i.desc||"")){ i.desc = ds; i.user.desc = true; }
+  var sbEl = document.getElementById("sb-"+key); if(sbEl){ if(sbEl.value === "prose") doc.sub = "prose"; else delete doc.sub; }
   i.nf = false;
   saveSeries(key); render(); keepScroll();
 }
