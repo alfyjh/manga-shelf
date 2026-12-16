@@ -181,6 +181,11 @@ details.fix select{padding:5px 8px;border-radius:6px;border:1px solid var(--line
 .bulk select{padding:5px 8px;border-radius:6px;border:1px solid var(--line);background:var(--surface)}
 .shop{border:1px solid var(--line);border-radius:12px;background:var(--surface);padding:16px;display:flex;flex-direction:column;gap:6px}
 .shop[hidden]{display:none}
+.shop-kinds{display:flex;gap:8px;overflow-x:auto;padding:4px 0 10px;margin:0 -2px;scrollbar-width:none}
+.shop-kinds::-webkit-scrollbar{display:none}
+.shop-kinds .chip{flex:none;border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:999px;padding:7px 14px;font:600 14px var(--font-body);cursor:pointer;white-space:nowrap}
+.shop-kinds .chip span{opacity:.65;font-weight:500;margin-left:2px}
+.shop-kinds .chip[aria-pressed="true"]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .shop-head{display:flex;gap:12px;align-items:baseline;flex-wrap:wrap;margin-bottom:6px}
 .shop-head h2{font-size:21px}
 .shop-sec{display:flex;flex-direction:column;gap:2px;margin-top:10px}
@@ -292,7 +297,7 @@ details[open] summary{margin-bottom:10px}
 .card[data-level="titles"] .cov{width:34px;height:48px}
 /* read-only while showing the saved copy (offline, or until GitHub has answered) */
 body.ro .vol,body.ro .pin{pointer-events:none}
-body.ro :is(button,label.btn,label.sheet-item,select,input,textarea):not(.vol):not(.pin):not([data-kind],[data-sub],[data-tab],[data-shop],[data-toggle],[data-filter],[data-sheetclose],[data-retry],[data-signout],[data-reconnect],#q){pointer-events:none;opacity:.5}
+body.ro :is(button,label.btn,label.sheet-item,select,input,textarea):not(.vol):not(.pin):not([data-kind],[data-sub],[data-shopkind],[data-tab],[data-shop],[data-toggle],[data-filter],[data-sheetclose],[data-retry],[data-signout],[data-reconnect],#q){pointer-events:none;opacity:.5}
 .ctl{display:contents}
 .picks:empty{display:none}
 .pick{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
@@ -321,7 +326,7 @@ body.ro :is(button,label.btn,label.sheet-item,select,input,textarea):not(.vol):n
 body.locked{position:fixed;left:0;right:0;width:100%;overflow:hidden}
 .sheet-panel,.add-panel{overscroll-behavior:contain}
 .add-panel{max-height:88vh;overflow-y:auto}
-body.ro #fab{display:none}
+body.ro #fab,body.onshop #fab{display:none}
 #undoBar{position:fixed;left:50%;transform:translateX(-50%);bottom:calc(var(--tabbar-h,0px) + var(--safe-b) + 14px);z-index:80;display:flex;align-items:center;gap:14px;background:var(--ink);color:var(--bg);padding:10px 14px 10px 16px;border-radius:999px;box-shadow:0 6px 20px rgba(0,0,0,.35);font-size:14px;max-width:calc(100vw - 24px)}
 #undoBar[hidden]{display:none}
 #undoBar button{all:unset;cursor:pointer;font-weight:700;color:var(--read);padding:2px 6px}
@@ -539,7 +544,7 @@ function effTotal(doc){
 
 var lookup = { running:false, current:"" };
 var STATUS = { ongoing:"Ongoing", finished:"Finished", hiatus:"On hiatus", announced:"Announced", unknown:"Status unknown" };
-var ui = { sub:"all", filter:"started", q:"", kind:"manga", open:{}, view:"compact", shop:false, shopNext:false, shopOpen:{} };
+var ui = { shopKind:"all", sub:"all", filter:"started", q:"", kind:"manga", open:{}, view:"compact", shop:false, shopNext:false, shopOpen:{} };
 function kindOf(doc){ return doc.kind === "novel" ? "novel" : doc.kind === "comic" ? "comic" : "manga"; }
 var KIND_NAME = { manga:"Manga", novel:"Novels", comic:"Comics" };
 /* novels split into light novels (numbered volumes) and regular novels; unset counts as light, since that's what volume series are */
@@ -1421,6 +1426,10 @@ function buyEntries(){
   out.sort(function(a,b){ var fa = S.series[a.key].fav ? 1 : 0, fb = S.series[b.key].fav ? 1 : 0; return fa !== fb ? fb - fa : a.name.localeCompare(b.name); });
   return out;
 }
+/* the shopping list splits novels into light novels and regular novels, and can show one type at a time */
+var SHOP_KINDS = [["manga","Manga"],["light","Light novels"],["prose","Novels"],["comic","Comics"]];
+function shopKindOf(e){ var d = S.series[e.key]; return e.kind === "novel" ? (subOf(d) === "prose" ? "prose" : "light") : e.kind; }
+function shopFiltered(list){ return ui.shopKind === "all" ? list : list.filter(function(e){ return shopKindOf(e) === ui.shopKind; }); }
 var SHOP_SECTIONS = [{ started:true, title:"Series I'm reading" }, { started:false, title:"On my to-read list" }];
 function shopText(list){
   var total = list.reduce(function(s,e){ return s + e.count; }, 0);
@@ -1429,10 +1438,10 @@ function shopText(list){
     var items = list.filter(function(e){ return e.started === sec.started; });
     if(!items.length) return;
     lines.push("", sec.title.toUpperCase());
-    ["manga","novel","comic"].forEach(function(k){
-      var g = items.filter(function(e){ return e.kind === k; });
+    SHOP_KINDS.forEach(function(kk){
+      var k = kk[0], g = items.filter(function(e){ return shopKindOf(e) === k; });
       if(!g.length) return;
-      lines.push(KIND_NAME[k]);
+      lines.push(kk[1]);
       g.forEach(function(e){ lines.push("- " + e.name + (e.text ? ": " + e.text : "")); });
     });
   });
@@ -1445,24 +1454,33 @@ function renderShop(){
   btn.setAttribute("aria-pressed", String(ui.shop));
   var bd = document.getElementById("tabBadge"); if(bd){ bd.textContent = total ? (total > 99 ? "99+" : String(total)) : ""; }
   updateTabbar();
+  document.body.classList.toggle("onshop", !!ui.shop);
   var el = document.getElementById("shop");
   el.hidden = !ui.shop;
   if(!ui.shop) return;
+  var counts = { all:total }; SHOP_KINDS.forEach(function(kk){ counts[kk[0]] = 0; });
+  list.forEach(function(e){ counts[shopKindOf(e)] += e.count; });
+  if(ui.shopKind !== "all" && !counts[ui.shopKind]) ui.shopKind = "all";
+  var all = list; list = shopFiltered(list);
+  var shown = list.reduce(function(s,e){ return s + e.count; }, 0);
+  var chips = '<div class="shop-kinds" role="group" aria-label="Show">' + [["all","All"]].concat(SHOP_KINDS.filter(function(kk){ return counts[kk[0]] > 0; })).map(function(kk){
+    return '<button type="button" class="chip" data-shopkind="' + kk[0] + '" aria-pressed="' + (ui.shopKind === kk[0]) + '">' + kk[1] + ' <span>' + counts[kk[0]] + '</span></button>';
+  }).join("") + '</div>';
   var groups = SHOP_SECTIONS.map(function(sec){
     var items = list.filter(function(e){ return e.started === sec.started; });
     if(!items.length) return "";
     var cnt = items.reduce(function(s,e){ return s + e.count; }, 0);
-    return '<div class="shop-sec"><h3 class="shop-sec-title">' + esc(sec.title) + ' <span class="muted">(' + cnt + ' volume' + (cnt===1?'':'s') + ')</span></h3>' + ["manga","novel","comic"].map(function(k){
-    var g = items.filter(function(e){ return e.kind === k; });
+    return '<div class="shop-sec"><h3 class="shop-sec-title">' + esc(sec.title) + ' <span class="muted">(' + cnt + ' volume' + (cnt===1?'':'s') + ')</span></h3>' + SHOP_KINDS.map(function(kk){
+    var k = kk[0], g = items.filter(function(e){ return shopKindOf(e) === k; });
     if(!g.length) return "";
-    return '<h4>' + KIND_NAME[k] + '</h4>' + g.map(function(e){
+    return '<h4>' + kk[1] + '</h4>' + g.map(function(e){
       return shopItem(e);
     }).join("");
     }).join("") + '</div>';
   }).join("");
-  el.innerHTML = '<div class="shop-head"><h2>Shopping list</h2><span class="muted">' + total + ' volume' + (total===1?'':'s') + ' in ' + list.length + ' series</span><span class="spacer"></span>' +
+  el.innerHTML = '<div class="shop-head"><h2>Shopping list</h2><span class="muted">' + shown + ' volume' + (shown===1?'':'s') + ' in ' + list.length + ' series</span><span class="spacer"></span>' +
     '<label class="shop-opt"><input type="checkbox" id="shopNext"' + (ui.shopNext ? ' checked' : '') + '> Include the next volume of series with no known total</label>' +
-    '<button type="button" class="btn small" data-shopcopy="1">Copy list</button></div>' +
+    '<button type="button" class="btn small" data-shopcopy="1">Copy list</button></div>' + chips +
     (groups || '<p class="muted">Nothing to buy. Series you have started with every volume owned or read, and anything on your StoryGraph to-read list that you already own, are left out.</p>') +
     '<textarea id="shopText" class="shop-text" readonly hidden aria-label="Shopping list text"></textarea>' +
     '<p class="hint" style="margin:8px 0 0">Press Bought to mark a series\u2019 listed volumes as owned.</p>';
@@ -1520,7 +1538,7 @@ function markBought(key){
   offerUndo(key, snap, "Marked " + (all.length === 1 ? "1 volume" : all.length + " volumes") + " of " + dname(doc) + " as bought");
 }
 async function copyShop(){
-  var text = shopText(buyEntries());
+  var text = shopText(shopFiltered(buyEntries()));
   try{ await navigator.clipboard.writeText(text); setStatus("Shopping list copied."); }
   catch(e){
     var ta = document.getElementById("shopText"); if(!ta) return;
@@ -1718,6 +1736,7 @@ document.addEventListener("click", function(e){
     showNotice("Made " + made + " book cards. Import your StoryGraph export again to add ratings, dates and authors.", false);
     return;
   }
+  if(b.dataset.shopkind){ ui.shopKind = b.dataset.shopkind; renderShop(); return; }
   if(b.dataset.sub){ ui.sub = b.dataset.sub; ui.filter = "started"; render(); return; }
   if(b.dataset.kind){ ui.kind = b.dataset.kind; ui.filter = "started"; ui.q = ""; render(); return; }
   if(b.dataset.move){
