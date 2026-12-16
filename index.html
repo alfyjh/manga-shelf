@@ -99,6 +99,8 @@ button{cursor:pointer}
 .next .buy b{color:var(--want)}
 .next .read b{color:var(--own)}
 .shelf{display:flex;flex-wrap:wrap;gap:6px}
+.vol{position:relative}
+.dgm{position:absolute;top:2px;right:3px;font:700 9px/1 var(--font-body);opacity:.85;letter-spacing:.2px}
 .vol{width:44px;height:62px;border-radius:3px 7px 7px 3px;border:1.5px dashed var(--line);background:transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;padding:0;color:var(--muted);font-variant-numeric:tabular-nums;position:relative}
 .vol .n{font-weight:600;font-size:14px;line-height:1}
 .vol .g{font-size:11px;line-height:1;height:11px}
@@ -963,7 +965,9 @@ function unitView(doc){
       d: have.reduce(function(m,v){ return v.d && v.d > m ? v.d : m; }, ""),
       r: rs.length ? rs.reduce(function(a,b){ return a + b; }, 0) / rs.length : 0,
       i: (have.filter(function(v){ return v.i; })[0] || {}).i || "",
-      m: have.some(function(v){ return v.m; })
+      m: have.some(function(v){ return v.m; }),
+      dg: mem.every(function(v){ return v && v.dg; }),
+      wp: mem.some(function(v){ return v && v.wp; })
     };
   });
   return { vols:uv, total:unitTotal(doc) };
@@ -978,12 +982,13 @@ function analyse(doc){
   var cells = Object.keys(set).sort(function(a,b){ return num(a)-num(b); });
   var extra = null;
   if(!T && cells.length){ extra = String(top+1); }
-  var read=0, owned=0, toRead=[], gaps=[], reading=[];
+  var read=0, owned=0, toRead=[], gaps=[], reading=[], wants=[];
   cells.forEach(function(k){
     var v = V[k] || { s:"", o:false };
     if(v.s === "read") read++;
     if(v.o) owned++;
     if(v.s === "reading") reading.push(num(k));
+    if(v.dg && v.wp) wants.push(num(k));
     if(v.o && v.s !== "read" && v.s !== "dnf") toRead.push(num(k));
     if(!v.o && v.s !== "read" && v.s !== "dnf") gaps.push(num(k));
   });
@@ -998,7 +1003,7 @@ function analyse(doc){
   var started = cells.some(function(k){ var v=V[k]; return v && (v.s==="read" || v.s==="reading"); });
   var lastRead = cells.reduce(function(m,k){ var v=V[k]; return v && v.d && v.d>m ? v.d : m; }, "");
   var done = !!T && read >= T;
-  return { floor:Math.floor(top), uv:V, cells:cells, extra:extra, read:read, owned:owned, toRead:toRead.sort(function(a,b){return a-b;}), reading:reading, gaps:gaps.sort(function(a,b){return a-b;}), started:started, avg:avg, last:last, lastRead:lastRead, done:done, count:T || cells.length };
+  return { wants:wants.sort(function(a,b){return a-b;}), floor:Math.floor(top), uv:V, cells:cells, extra:extra, read:read, owned:owned, toRead:toRead.sort(function(a,b){return a-b;}), reading:reading, gaps:gaps.sort(function(a,b){return a-b;}), started:started, avg:avg, last:last, lastRead:lastRead, done:done, count:T || cells.length };
 }
 function volState(v, isExtra){
   if(isExtra) return "extra";
@@ -1332,7 +1337,7 @@ function cell(key,k,v,isExtra,doc){
   var lab = doc ? uLabel(doc,k) : String(k);
   var st = volState(v,isExtra), st0 = st;
   var cv = '';
-  return '<button type="button" class="vol '+st+'"'+cv+' data-key="'+esc(key)+'" data-vol="'+esc(k)+'" aria-label="Volume '+esc(lab)+': '+LABEL[st0]+'. Press to change." title="Vol '+esc(lab)+': '+LABEL[st0]+'"><span class="n">'+esc(lab)+'</span><span class="g" aria-hidden="true">'+(v && v.s==="read" && v.r ? '<span class="gc">\u2713</span><span class="gr">\u2605'+fmtRate(v.r)+'</span>' : GLYPH[st0])+'</span></button>';
+  return '<button type="button" class="vol '+st+'"'+cv+' data-key="'+esc(key)+'" data-vol="'+esc(k)+'" aria-label="Volume '+esc(lab)+': '+LABEL[st0]+'. Press to change." title="Vol '+esc(lab)+': '+LABEL[st0]+'"><span class="n">'+esc(lab)+'</span>'+(v && v.dg ? '<span class="dgm" aria-hidden="true">'+(v.wp?'e+':'e')+'</span>' : '')+'<span class="g" aria-hidden="true">'+(v && v.s==="read" && v.r ? '<span class="gc">\u2713</span><span class="gr">\u2605'+fmtRate(v.r)+'</span>' : GLYPH[st0])+'</span></button>';
 }
 
 function renderSide(data){
@@ -1410,22 +1415,28 @@ function buyEntries(){
   var out = [];
   Object.keys(S.series).forEach(function(k){
     var doc = S.series[k]; if(doc.hidden) return;
-    var a = analyse(doc); if(a.done) return;
-    var vols, extra = null;
-    if(a.started){
-      vols = a.gaps.slice();
-      if(!effTotal(doc) && a.extra && ui.shopNext) extra = a.extra;
-    }else{
-      var uvs = unitView(doc).vols;
-      vols = Object.keys(uvs).filter(function(n){ var v = uvs[n]; return v.s === "toread" && !v.o; }).map(num).sort(function(x,y){ return x-y; });
+    var a = analyse(doc);
+    var vols = [], extra = null;
+    if(!a.done){
+      if(a.started){
+        vols = a.gaps.slice();
+        if(!effTotal(doc) && a.extra && ui.shopNext) extra = a.extra;
+      }else{
+        var uvs = unitView(doc).vols;
+        vols = Object.keys(uvs).filter(function(n){ var v = uvs[n]; return v.s === "toread" && !v.o; }).map(num).sort(function(x,y){ return x-y; });
+      }
     }
-    var n = vols.length + (extra ? 1 : 0);
-    if(!n) return;
     var multi = perOf(doc) > 1;
-    var ints = vols.filter(function(x){ return Number.isInteger(x); }), other = vols.filter(function(x){ return !Number.isInteger(x); });
-    var parts = multi ? vols.map(function(u){ return uLabel(doc,u); }) : ranges(ints).concat(other.map(String));
-    if(extra) parts.push(uLabel(doc,extra) + " (if out)");
-    out.push({ key:k, name:dname(doc), started:!!a.started, kind:kindOf(doc), vols:vols, extra:extra, count:n, text:singleBook(doc) ? "" : vw(doc) + " " + parts.join(", ") });
+    var mk = function(list, ex, started, phys){
+      var n = list.length + (ex ? 1 : 0); if(!n) return;
+      var ints = list.filter(function(x){ return Number.isInteger(x); }), other = list.filter(function(x){ return !Number.isInteger(x); });
+      var parts = multi ? list.map(function(u){ return uLabel(doc,u); }) : ranges(ints).concat(other.map(String));
+      if(ex) parts.push(uLabel(doc,ex) + " (if out)");
+      out.push({ key:k, name:dname(doc), started:started, phys:!!phys, kind:kindOf(doc), vols:list, extra:ex, count:n, text:singleBook(doc) ? "" : vw(doc) + " " + parts.join(", ") });
+    };
+    mk(vols, extra, !!a.started, false);
+    /* owned as a digital copy but you want it on the shelf too */
+    mk(a.wants.filter(function(u){ return vols.indexOf(u) < 0; }), null, "phys", true);
   });
   out.sort(function(a,b){ var fa = S.series[a.key].fav ? 1 : 0, fb = S.series[b.key].fav ? 1 : 0; return fa !== fb ? fb - fa : a.name.localeCompare(b.name); });
   return out;
@@ -1434,7 +1445,7 @@ function buyEntries(){
 var SHOP_KINDS = [["manga","Manga"],["light","Light novels"],["prose","Novels"],["comic","Comics"]];
 function shopKindOf(e){ var d = S.series[e.key]; return e.kind === "novel" ? (subOf(d) === "prose" ? "prose" : "light") : e.kind; }
 function shopFiltered(list){ return ui.shopKind === "all" ? list : list.filter(function(e){ return shopKindOf(e) === ui.shopKind; }); }
-var SHOP_SECTIONS = [{ started:true, title:"Series I'm reading" }, { started:false, title:"On my to-read list" }];
+var SHOP_SECTIONS = [{ started:true, title:"Series I'm reading" }, { started:false, title:"On my to-read list" }, { started:"phys", title:"Own digitally, want a physical copy" }];
 function shopText(list){
   var total = list.reduce(function(s,e){ return s + e.count; }, 0);
   var lines = ["Shopping list (" + total + " volume" + (total===1?"":"s") + ")"];
@@ -1498,10 +1509,10 @@ function shopItem(e){
   var units = e.vols.map(function(u){ return { u:u, label:vw(doc) + " " + uLabel(doc,u) }; });
   if(e.extra) units.push({ u:e.extra, label:vw(doc) + " " + uLabel(doc,e.extra) + " (if out)" });
   var list = multi ? '<ul class="shop-vol-list"' + (open ? '' : ' hidden') + '>' + units.map(function(x){
-    return '<li><span>' + esc(x.label) + '</span><button type="button" class="btn small" data-boughtvol="' + esc(e.key) + '" data-u="' + esc(String(x.u)) + '" aria-label="Mark ' + esc(x.label) + ' as bought">Mark bought</button></li>';
+    return '<li><span>' + esc(x.label) + '</span><button type="button" class="btn small" data-boughtvol="' + esc(e.key) + '"' + (e.phys ? ' data-phys="1"' : '') + ' data-u="' + esc(String(x.u)) + '" aria-label="Mark ' + esc(x.label) + ' as bought">Mark bought</button></li>';
   }).join("") + '</ul>' : '';
   return '<div class="shop-item"><div class="shop-row">' + name + '<span class="shop-vols">' + esc(e.text) + '</span>' +
-    '<button type="button" class="btn small" data-bought="' + esc(e.key) + '">' + (multi ? 'All bought' : 'Bought') + '</button></div>' + list + '</div>';
+    '<button type="button" class="btn small" data-bought="' + esc(e.key) + '"' + (e.phys ? ' data-phys="1"' : '') + '>' + (multi ? 'All bought' : 'Bought') + '</button></div>' + list + '</div>';
 }
 var undoState = null, undoTimer = null;
 function snapVols(doc, nums){ var s = {}; nums.forEach(function(n){ s[n] = doc.vols[n] ? JSON.parse(JSON.stringify(doc.vols[n])) : null; }); return s; }
@@ -1523,20 +1534,20 @@ function markBoughtVol(key,u){
   var nums = membersOf(doc,u), snap = snapVols(doc, nums);
   nums.forEach(function(n){
     var v = doc.vols[n] || (doc.vols[n] = { s:"", o:false, d:"", m:false });
-    v.o = true; v.m = true; delete v.no;
+    v.o = true; v.m = true; delete v.no; delete v.dg; delete v.wp;
   });
   saveSeries(key); refreshCard(key); renderShop();
   offerUndo(key, snap, (singleBook(doc) ? "Marked \u201c" + dname(doc) + "\u201d as bought" : "Marked " + vw(doc) + " " + uLabel(doc,u) + " as bought"));
 }
-function markBought(key){
+function markBought(key, phys){
   var doc = S.series[key]; if(!doc) return;
-  var e = buyEntries().filter(function(x){ return x.key === key; })[0]; if(!e) return;
+  var e = buyEntries().filter(function(x){ return x.key === key && !!x.phys === !!phys; })[0]; if(!e) return;
   var all = []; e.vols.forEach(function(u){ all = all.concat(membersOf(doc,u)); });
   if(e.extra) all = all.concat(membersOf(doc,e.extra));
   var snap = snapVols(doc, all);
   all.forEach(function(n){
     var v = doc.vols[n] || (doc.vols[n] = { s:"", o:false, d:"", m:false });
-    v.o = true; v.m = true; delete v.no;
+    v.o = true; v.m = true; delete v.no; delete v.dg; delete v.wp;
   });
   saveSeries(key); refreshCard(key); renderShop();
   offerUndo(key, snap, "Marked " + (all.length === 1 ? "1 volume" : all.length + " volumes") + " of " + dname(doc) + " as bought");
@@ -1594,6 +1605,8 @@ function fillMenu(focusFirst){
     [["","Not read"],["reading","Reading"],["read","Read"]].map(function(o){ return '<button type="button" data-mstatus="'+o[0]+'" aria-pressed="'+(cur===o[0])+'">'+o[1]+'</button>'; }).join("")+'</div>'+
     (cur==="read" && v.r ? '<div class="mr" role="img" aria-label="Your rating: '+fmtRate(v.r)+' out of 5">'+starsHtml(v.r)+'</div>' : '')+
     '<button type="button" class="mo" data-mown="1" aria-pressed="'+(!!v.o)+'">'+(v.o?'\u2713 ':'')+'I own this volume</button>'+
+    '<button type="button" class="mo" data-mdig="1" aria-pressed="'+(!!v.dg)+'">'+(v.dg?'\u2713 ':'')+'Digital copy only (Kindle)</button>'+
+    (v.dg ? '<button type="button" class="mo" data-mwp="1" aria-pressed="'+(!!v.wp)+'">'+(v.wp?'\u2713 ':'')+'I want a physical copy too</button>' : '')+
     '<button type="button" class="btn small" data-mclose="1">Done</button>';
   var cell = document.querySelector('.vol[data-key="'+m.key+'"][data-vol="'+m.vol+'"]');
   if(cell){
@@ -1610,7 +1623,9 @@ function applyVol(change){
     var v = doc.vols[n] || (doc.vols[n] = { s:"", o:false, d:"", m:false });
     v.m = true;
     if("s" in change){ v.s = change.s; if(change.s === "read"){ if(!v.d) v.d = today(); } else { v.d = ""; v.r = 0; } }
-    if("o" in change){ v.o = change.o; if(change.o) delete v.no; else v.no = true; }
+    if("o" in change){ v.o = change.o; if(change.o) delete v.no; else { v.no = true; delete v.dg; delete v.wp; } }
+    if("dg" in change){ if(change.dg){ v.dg = true; v.o = true; delete v.no; } else { delete v.dg; delete v.wp; } }
+    if("wp" in change){ if(change.wp) v.wp = true; else delete v.wp; }
   });
   saveSeries(m.key); refreshCard(m.key); fillMenu(false);
 }
@@ -1656,6 +1671,8 @@ document.addEventListener("click", function(e){
   if(b.dataset.sheetgo){ closeSheet(); var st = document.getElementById("settingsTop"); if(st) st.scrollIntoView({ behavior:"smooth", block:"start" }); return; }
   if(b.closest("#volMenu")){
     if("mstatus" in b.dataset){ applyVol({ s:b.dataset.mstatus }); return; }
+    if(b.dataset.mdig){ var cd = unitView(S.series[menuState.key]).vols[menuState.vol]; applyVol({ dg:!(cd && cd.dg) }); return; }
+    if(b.dataset.mwp){ var cw = unitView(S.series[menuState.key]).vols[menuState.vol]; applyVol({ wp:!(cw && cw.wp) }); return; }
     if(b.dataset.mown){ var cur = unitView(S.series[menuState.key]).vols[menuState.vol]; applyVol({ o:!(cur && cur.o) }); return; }
     if(b.dataset.mclose){ closeMenu(true); return; }
     return;
@@ -1708,7 +1725,7 @@ document.addEventListener("click", function(e){
   if(b.dataset.shopcopy){ copyShop(); return; }
   if(b.dataset.shoptoggle){ var sk = b.dataset.shoptoggle; ui.shopOpen[sk] = !ui.shopOpen[sk]; renderShop(); return; }
   if(b.dataset.boughtvol){ markBoughtVol(b.dataset.boughtvol, b.dataset.u); return; }
-  if(b.dataset.bought){ markBought(b.dataset.bought); return; }
+  if(b.dataset.bought){ markBought(b.dataset.bought, !!b.dataset.phys); return; }
   if(b.dataset.bulk){ bulkApply(b.dataset.bulk); return; }
   if(b.dataset.view){ setView(b.dataset.view); return; }
   if(b.dataset.exp){ doExport(b.dataset.exp); return; }
