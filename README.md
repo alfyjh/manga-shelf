@@ -32,3 +32,7 @@ python3 lookup_series.py your-export.csv
 ```
 
 This asks AniList for status and volume counts (series names only) and writes `series_info.json`. Import that file in the page. Don't commit it.
+
+## iPhone widget
+
+`shelf-widget.js` is a script for the free Scriptable app. It shows how many volumes are left to buy and the next few titles, as a home screen or lock screen widget. Paste it into a new Scriptable script, run it once to enter your data repository and token (kept in the iPhone Keychain), then add a Scriptable widget and choose the script.
