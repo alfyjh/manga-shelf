@@ -204,6 +204,17 @@ details.fix select{padding:5px 8px;border-radius:6px;border:1px solid var(--line
 .shop-pick[open] summary{margin-bottom:6px}
 .pick-list{display:flex;flex-wrap:wrap;gap:6px;padding-bottom:4px}
 .pickbtn{font-variant-numeric:tabular-nums}
+#noteText,#notePage{font-family:var(--font-body);background:var(--bg);color:var(--ink);border:1px solid var(--line);border-radius:10px;padding:10px 12px}
+#noteText{resize:vertical;min-height:84px}
+#noteText:focus,#notePage:focus{outline:2px solid var(--read);outline-offset:1px}
+.vol .ntm{position:absolute;bottom:3px;right:3px;width:6px;height:6px;border-radius:50%;background:var(--want);box-shadow:0 0 0 1.5px var(--surface)}
+.note-item{padding:9px 0;border-bottom:1px solid var(--line)}
+.note-item .nh{display:flex;gap:8px;align-items:baseline;font-size:12px;color:var(--muted)}
+.note-item .np{font-weight:700;color:var(--want);font-size:13px}
+.note-item .nt{margin:3px 0 4px;white-space:pre-wrap;word-break:break-word;font-size:15px;line-height:1.4}
+.note-item .na{display:flex;gap:6px}
+.note-item .na button{all:unset;cursor:pointer;font-size:13px;color:var(--read);padding:4px 2px}
+.note-item .na button.del{color:var(--danger)}
 @keyframes flash{0%,60%{box-shadow:0 0 0 3px var(--read)}100%{box-shadow:0 0 0 0 transparent}}
 article.card.flash{animation:flash 1.6s ease-out}
 .shop-pick{display:flex;flex-direction:column;gap:6px;margin:8px 0 10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
@@ -304,7 +315,7 @@ details[open] summary{margin-bottom:10px}
 .card[data-level="titles"] .cov{width:34px;height:48px}
 /* read-only while showing the saved copy (offline, or until GitHub has answered) */
 body.ro .vol,body.ro .pin{pointer-events:none}
-body.ro :is(button,label.btn,label.sheet-item,select,input,textarea):not(.vol):not(.pin):not([data-kind],[data-sub],[data-gsopen],[data-gsclose],[data-gsgo],[data-tripopen],[data-tripclose],[data-triptick],[data-tripdone],[data-shoppickbtn],[data-shopkind],[data-tab],[data-shop],[data-toggle],[data-filter],[data-sheetclose],[data-retry],[data-signout],[data-reconnect],#q){pointer-events:none;opacity:.5}
+body.ro :is(button,label.btn,label.sheet-item,select,input,textarea):not(.vol):not(.pin):not([data-kind],[data-sub],[data-noteclose],[data-noteedit],[data-notedel],[data-mnote],[data-gsopen],[data-gsclose],[data-gsgo],[data-tripopen],[data-tripclose],[data-triptick],[data-tripdone],[data-shoppickbtn],[data-shopkind],[data-tab],[data-shop],[data-toggle],[data-filter],[data-sheetclose],[data-retry],[data-signout],[data-reconnect],#q){pointer-events:none;opacity:.5}
 .ctl{display:contents}
 .picks:empty,.covers:empty{display:none}
 .covers{display:flex;flex-wrap:wrap;gap:8px;padding:8px 0}
@@ -549,6 +560,21 @@ html{overscroll-behavior-y:none}
     <label class="add-check"><input type="checkbox" id="addLookup" checked> Look up the cover, status and volume count</label>
     <div class="add-actions"><button type="button" class="btn" data-addclose="1">Cancel</button><button type="submit" class="btn primary" id="addBtn">Add series</button></div>
   </form>
+</div>
+<div class="addsheet" id="noteSheet" role="dialog" aria-modal="true" aria-labelledby="noteTitle" data-open="false">
+  <div class="sheet-bg" data-noteclose="1"></div>
+  <div class="add-panel" data-which="note">
+    <div class="sheet-grab" aria-hidden="true"></div>
+    <h2 id="noteTitle">Notes</h2>
+    <p class="muted" id="noteSub" style="margin:0 0 6px"></p>
+    <div id="noteList"></div>
+    <form id="noteForm" autocomplete="off">
+      <div class="add-row"><div><label for="notePage">Page <span class="muted">(optional)</span></label><input id="notePage" class="ser" inputmode="numeric" placeholder="e.g. 112 or 112–115" maxlength="20"></div></div>
+      <label for="noteText" id="noteLbl">Note</label>
+      <textarea id="noteText" rows="3" maxlength="2000" placeholder="A quote, a thought, something to look up…" style="width:100%;box-sizing:border-box;font-size:16px"></textarea>
+      <div class="add-actions"><button type="button" class="btn" data-noteclose="1">Done</button><button type="submit" class="btn primary" id="noteAdd">Add note</button></div>
+    </form>
+  </div>
 </div>
 <div id="gs" hidden role="dialog" aria-modal="true" aria-label="Search everything">
   <div class="gs-top"><input id="gsq" type="search" placeholder="Search every series, author or ISBN" aria-label="Search every series, author or ISBN" autocomplete="off" autocapitalize="off" spellcheck="false"><button type="button" class="gs-x" data-gsclose="1">Cancel</button></div>
@@ -1107,7 +1133,7 @@ var scrollLockY = null;
 function lockScroll(){ if(scrollLockY !== null) return; scrollLockY = window.scrollY || 0; document.body.style.top = (-scrollLockY) + "px"; document.body.classList.add("locked"); }
 function unlockScroll(){
   if(scrollLockY === null) return;
-  var open = document.getElementById("addSheet").dataset.open === "true" || document.getElementById("sheet").dataset.open === "true";
+  var open = document.getElementById("addSheet").dataset.open === "true" || document.getElementById("sheet").dataset.open === "true" || document.getElementById("noteSheet").dataset.open === "true";
   if(open) return;
   var y = scrollLockY; scrollLockY = null;
   document.body.classList.remove("locked"); document.body.style.top = "";
@@ -1179,7 +1205,7 @@ document.addEventListener("keydown", function(e){ if(e.key === "Escape") closeAd
       d.panel.style.transform = "translateY(100%)"; if(d.bg) d.bg.style.opacity = "0";
       setTimeout(function(){
         d.panel.style.transform = ""; d.panel.style.transition = ""; if(d.bg){ d.bg.style.opacity = ""; d.bg.style.transition = ""; }
-        if(d.panel.classList.contains("add-panel")) closeAdd(); else closeSheet();
+        if(d.panel.dataset.which === "note") closeNotes(); else if(d.panel.classList.contains("add-panel")) closeAdd(); else closeSheet();
       }, 230);
     }else{
       d.panel.style.transform = ""; if(d.bg) d.bg.style.opacity = "";
@@ -1190,6 +1216,65 @@ document.addEventListener("keydown", function(e){ if(e.key === "Escape") closeAd
   document.addEventListener("touchcancel", end, { passive:true });
 })();
 try{ localStorage.removeItem("ms-spinec"); }catch(e){}
+/* ---------- notes on a book or volume, with an optional page number ---------- */
+var noteCtx = null, noteEdit = null;
+function noteVols(doc, u){ return membersOf(doc, u).filter(function(n){ return doc.vols[n]; }); }
+function notesOf(doc, u){
+  var out = [];
+  noteVols(doc, u).forEach(function(n){ (doc.vols[n].nt || []).forEach(function(x){ out.push({ n:n, x:x }); }); });
+  out.sort(function(a, b){ var pa = parseFloat(a.x.p), pb = parseFloat(b.x.p); if(isNaN(pa)) pa = 1e9; if(isNaN(pb)) pb = 1e9; return pa - pb || String(a.x.at).localeCompare(String(b.x.at)); });
+  return out;
+}
+function noteCount(doc, u){ return noteVols(doc, u).reduce(function(s, n){ return s + (doc.vols[n].nt ? doc.vols[n].nt.length : 0); }, 0); }
+function renderNotes(){
+  var c = noteCtx, doc = c && S.series[c.key]; if(!doc) return;
+  var list = notesOf(doc, c.u);
+  document.getElementById("noteSub").textContent = dname(doc) + (singleBook(doc) ? "" : " \u00b7 " + vw(doc) + " " + uLabel(doc, c.u));
+  document.getElementById("noteList").innerHTML = list.length ? list.map(function(it){
+    return '<div class="note-item"><div class="nh">' + (it.x.p ? '<span class="np">p. ' + esc(it.x.p) + '</span>' : '<span>No page</span>') + '<span>' + esc((it.x.at || "").slice(0, 10)) + '</span></div><div class="nt">' + esc(it.x.t) + '</div><div class="na"><button type="button" data-noteedit="' + esc(it.x.id) + '">Edit</button><button type="button" class="del" data-notedel="' + esc(it.x.id) + '">Delete</button></div></div>';
+  }).join("") : '<p class="muted" style="margin:4px 0 8px">No notes yet.</p>';
+  document.getElementById("noteLbl").textContent = noteEdit ? "Edit note" : "New note";
+  document.getElementById("noteAdd").textContent = noteEdit ? "Save note" : "Add note";
+}
+function openNotes(key, u){
+  noteCtx = { key:key, u:u }; noteEdit = null; closeSheet();
+  document.getElementById("notePage").value = ""; document.getElementById("noteText").value = "";
+  renderNotes();
+  var s = document.getElementById("noteSheet"); s.dataset.open = "true"; lockScroll();
+  setTimeout(function(){ document.getElementById("noteText").focus(); }, 80);
+}
+function closeNotes(){
+  var s = document.getElementById("noteSheet"); if(s.dataset.open !== "true") return;
+  s.dataset.open = "false"; unlockScroll(); noteEdit = null;
+  if(noteCtx) refreshCard(noteCtx.key); noteCtx = null;
+}
+function submitNote(){
+  var c = noteCtx, doc = c && S.series[c.key]; if(!doc) return;
+  var t = document.getElementById("noteText").value.trim(), pg = document.getElementById("notePage").value.trim().slice(0, 20);
+  if(!t){ document.getElementById("noteText").focus(); return; }
+  if(noteEdit){
+    var f = notesOf(doc, c.u).filter(function(it){ return it.x.id === noteEdit; })[0];
+    if(f){ f.x.t = t; f.x.p = pg; }
+  }else{
+    var n = noteVols(doc, c.u)[0] || membersOf(doc, c.u)[0] || String(c.u);
+    var v = doc.vols[n] || (doc.vols[n] = { s:"", o:false, d:"", m:false });
+    (v.nt = v.nt || []).push({ id:Date.now().toString(36) + Math.random().toString(36).slice(2, 6), p:pg, t:t, at:new Date().toISOString() });
+  }
+  noteEdit = null; document.getElementById("notePage").value = ""; document.getElementById("noteText").value = "";
+  saveSeries(c.key); renderNotes();
+}
+function noteEditStart(id){
+  var doc = S.series[noteCtx.key], f = notesOf(doc, noteCtx.u).filter(function(it){ return it.x.id === id; })[0]; if(!f) return;
+  noteEdit = id; document.getElementById("notePage").value = f.x.p || ""; document.getElementById("noteText").value = f.x.t; renderNotes(); document.getElementById("noteText").focus();
+}
+function noteDelete(id){
+  var doc = S.series[noteCtx.key], f = notesOf(doc, noteCtx.u).filter(function(it){ return it.x.id === id; })[0]; if(!f) return;
+  var v = doc.vols[f.n]; v.nt = v.nt.filter(function(x){ return x.id !== id; }); if(!v.nt.length) delete v.nt;
+  if(noteEdit === id){ noteEdit = null; document.getElementById("notePage").value = ""; document.getElementById("noteText").value = ""; }
+  saveSeries(noteCtx.key); renderNotes();
+}
+document.addEventListener("submit", function(e){ if(e.target && e.target.id === "noteForm"){ e.preventDefault(); submitNote(); } });
+document.addEventListener("keydown", function(e){ if(e.key === "Escape") closeNotes(); });
 /* ---------- search everything ---------- */
 function fold(s){ return String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim(); }
 function gsSearch(raw){
@@ -1204,6 +1289,7 @@ function gsSearch(raw){
     if(inT){ score = fold(dname(d)).indexOf(toks.join(" ")) === 0 ? 100 : fold(dname(d)).indexOf(toks.join(" ")) > 0 ? 80 : 60; }
     else if(inA){ score = 50; why = "Author: " + d.au; }
     else if(inBoth){ score = 40; }
+    else if(!why && (function(){ var hit = null; Object.keys(d.vols || {}).some(function(n){ return (d.vols[n].nt || []).some(function(x){ if(toks.every(function(t){ return fold(x.t + " p" + x.p).indexOf(t) >= 0; })){ hit = { n:n, x:x }; return true; } }); }); if(hit){ score = 45; why = "Note" + (hit.x.p ? " (p. " + hit.x.p + ")" : "") + ": " + hit.x.t.slice(0, 80); return true; } return false; })()){}
     else if(isbnQ.length >= 6){
       var hit = Object.keys(d.vols || {}).filter(function(n){ var v = d.vols[n]; return v && v.i && String(v.i).replace(/[^0-9xX]/g, "").indexOf(isbnQ) >= 0; })[0];
       if(hit){ score = 70; why = "ISBN match: " + vw(d) + " " + hit; }
@@ -1509,7 +1595,7 @@ function cell(key,k,v,isExtra,doc){
   var lab = doc ? uLabel(doc,k) : String(k);
   var st = volState(v,isExtra), st0 = st;
   var cv = '';
-  return '<button type="button" class="vol '+st+'"'+cv+' data-key="'+esc(key)+'" data-vol="'+esc(k)+'" aria-label="Volume '+esc(lab)+': '+LABEL[st0]+'. Press to change." title="Vol '+esc(lab)+': '+LABEL[st0]+'"><span class="n">'+esc(lab)+'</span>'+(v && v.dg ? '<span class="dgm" aria-hidden="true">'+(v.wp?'e+':'e')+'</span>' : '')+'<span class="g" aria-hidden="true">'+(v && v.s==="read" && v.r ? '<span class="gc">\u2713</span><span class="gr">\u2605'+fmtRate(v.r)+'</span>' : GLYPH[st0])+'</span></button>';
+  return '<button type="button" class="vol '+st+'"'+cv+' data-key="'+esc(key)+'" data-vol="'+esc(k)+'" aria-label="Volume '+esc(lab)+': '+LABEL[st0]+(doc && !isExtra && noteCount(doc,k) ? ", has notes" : "")+'. Press to change." title="Vol '+esc(lab)+': '+LABEL[st0]+'"><span class="n">'+esc(lab)+'</span>'+(v && v.dg ? '<span class="dgm" aria-hidden="true">'+(v.wp?'e+':'e')+'</span>' : '')+(doc && !isExtra && noteCount(doc,k) ? '<span class="ntm" aria-hidden="true"></span>' : '')+'<span class="g" aria-hidden="true">'+(v && v.s==="read" && v.r ? '<span class="gc">\u2713</span><span class="gr">\u2605'+fmtRate(v.r)+'</span>' : GLYPH[st0])+'</span></button>';
 }
 
 function renderSide(data){
@@ -1805,6 +1891,7 @@ function fillMenu(focusFirst){
     '<button type="button" class="mo" data-mown="1" aria-pressed="'+(!!v.o)+'">'+(v.o?'\u2713 ':'')+'I own this volume</button>'+
     '<button type="button" class="mo" data-mdig="1" aria-pressed="'+(!!v.dg)+'">'+(v.dg?'\u2713 ':'')+'Digital copy only (Kindle)</button>'+
     (v.dg ? '<button type="button" class="mo" data-mwp="1" aria-pressed="'+(!!v.wp)+'">'+(v.wp?'\u2713 ':'')+'I want a physical copy too</button>' : '')+
+    '<button type="button" class="mo" data-mnote="1">\u270E Notes' + (noteCount(doc, m.vol) ? ' (' + noteCount(doc, m.vol) + ')' : '') + '</button>'+
     '<button type="button" class="btn small" data-mclose="1">Done</button>';
   var cell = document.querySelector('.vol[data-key="'+m.key+'"][data-vol="'+m.vol+'"]');
   if(cell){
@@ -1872,6 +1959,7 @@ document.addEventListener("click", function(e){
     if(b.dataset.mdig){ var cd = unitView(S.series[menuState.key]).vols[menuState.vol]; applyVol({ dg:!(cd && cd.dg) }); return; }
     if(b.dataset.mwp){ var cw = unitView(S.series[menuState.key]).vols[menuState.vol]; applyVol({ wp:!(cw && cw.wp) }); return; }
     if(b.dataset.mown){ var cur = unitView(S.series[menuState.key]).vols[menuState.vol]; applyVol({ o:!(cur && cur.o) }); return; }
+    if(b.dataset.mnote){ var nk = menuState.key, nu = menuState.vol; closeMenu(false); openNotes(nk, nu); return; }
     if(b.dataset.mclose){ closeMenu(true); return; }
     return;
   }
@@ -1940,6 +2028,9 @@ document.addEventListener("click", function(e){
     var pk = b.dataset.pin; if(S.series[pk]){ S.series[pk].fav = !S.series[pk].fav; saveSeries(pk); render(); }
     return;
   }
+  if(b.dataset.noteclose){ closeNotes(); return; }
+  if(b.dataset.noteedit){ noteEditStart(b.dataset.noteedit); return; }
+  if(b.dataset.notedel){ noteDelete(b.dataset.notedel); return; }
   if(b.dataset.gsopen){ openGs(); return; }
   if(b.dataset.gsclose){ closeGs(); return; }
   if(b.dataset.gsgo){ gsGo(b.dataset.gsgo); return; }
