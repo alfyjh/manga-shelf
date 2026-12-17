@@ -204,6 +204,8 @@ details.fix select{padding:5px 8px;border-radius:6px;border:1px solid var(--line
 .shop-pick[open] summary{margin-bottom:6px}
 .pick-list{display:flex;flex-wrap:wrap;gap:6px;padding-bottom:4px}
 .pickbtn{font-variant-numeric:tabular-nums}
+@keyframes flash{0%,60%{box-shadow:0 0 0 3px var(--read)}100%{box-shadow:0 0 0 0 transparent}}
+article.card.flash{animation:flash 1.6s ease-out}
 .shop-pick{display:flex;flex-direction:column;gap:6px;margin:8px 0 10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
 .shoplink{display:inline-flex;vertical-align:middle;margin-left:8px;width:30px;height:30px;align-items:center;justify-content:center;background:#fff;border:1px solid var(--line);border-radius:8px}
 .shoplink img{display:block;width:22px;height:22px}
@@ -302,7 +304,7 @@ details[open] summary{margin-bottom:10px}
 .card[data-level="titles"] .cov{width:34px;height:48px}
 /* read-only while showing the saved copy (offline, or until GitHub has answered) */
 body.ro .vol,body.ro .pin{pointer-events:none}
-body.ro :is(button,label.btn,label.sheet-item,select,input,textarea):not(.vol):not(.pin):not([data-kind],[data-sub],[data-tripopen],[data-tripclose],[data-triptick],[data-tripdone],[data-shoppickbtn],[data-shopkind],[data-bcopen],[data-bckind],[data-bcclose],[data-bcspine],[data-tab],[data-shop],[data-toggle],[data-filter],[data-sheetclose],[data-retry],[data-signout],[data-reconnect],#q){pointer-events:none;opacity:.5}
+body.ro :is(button,label.btn,label.sheet-item,select,input,textarea):not(.vol):not(.pin):not([data-kind],[data-sub],[data-gsopen],[data-gsclose],[data-gsgo],[data-tripopen],[data-tripclose],[data-triptick],[data-tripdone],[data-shoppickbtn],[data-shopkind],[data-bcopen],[data-bckind],[data-bcclose],[data-bcspine],[data-tab],[data-shop],[data-toggle],[data-filter],[data-sheetclose],[data-retry],[data-signout],[data-reconnect],#q){pointer-events:none;opacity:.5}
 .ctl{display:contents}
 .picks:empty,.covers:empty{display:none}
 .covers{display:flex;flex-wrap:wrap;gap:8px;padding:8px 0}
@@ -316,6 +318,20 @@ body.ro :is(button,label.btn,label.sheet-item,select,input,textarea):not(.vol):n
 .pick{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
 .pick img{width:34px;height:48px;object-fit:cover;border-radius:4px;flex:none;background:var(--line)}
 .pick .pt{flex:1;min-width:0;font-size:13px}.pick .pt b{display:block;font-size:14px;overflow-wrap:anywhere}
+#gs{position:fixed;inset:0;z-index:97;display:flex;flex-direction:column;background:var(--bg);color:var(--ink)}
+#gs[hidden]{display:none}
+.gs-top{display:flex;gap:10px;align-items:center;padding:calc(10px + var(--safe-t)) 14px 10px;border-bottom:1px solid var(--line)}
+.gs-top input{flex:1;min-width:0;font:16px var(--font-body);padding:11px 14px;border-radius:12px;border:1px solid var(--line);background:var(--surface);color:var(--ink)}
+.gs-top input:focus{outline:2px solid var(--read);outline-offset:1px}
+.gs-x{all:unset;cursor:pointer;font:600 15px var(--font-body);color:var(--read);padding:8px 2px}
+.gs-list{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:4px 14px calc(24px + var(--safe-b));max-width:720px;width:100%;margin:0 auto;box-sizing:border-box}
+.gs-hint{padding:30px 6px;text-align:center;color:var(--muted)}
+.gs-row{all:unset;box-sizing:border-box;cursor:pointer;display:flex;gap:12px;align-items:center;width:100%;padding:10px 4px;border-bottom:1px solid var(--line)}
+.gs-row:focus-visible{outline:2px solid var(--read);outline-offset:2px}
+.gs-row img,.gs-row .gs-ph{flex:none;width:44px;height:64px;border-radius:5px;object-fit:cover;background:var(--line)}
+.gs-row .t{font:600 16px/1.25 var(--font-body)}
+.gs-row .s{font-size:13px;color:var(--muted);margin-top:2px}
+.gs-row .w{font-size:12px;color:var(--want);margin-top:2px}
 #trip{position:fixed;inset:0;z-index:96;display:flex;flex-direction:column;background:var(--bg);color:var(--ink)}
 #trip[hidden]{display:none}
 .trip-top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:calc(12px + var(--safe-t)) 16px 10px;border-bottom:1px solid var(--line)}
@@ -472,6 +488,7 @@ html{overscroll-behavior-y:none}
     <div class="bar">
       <button type="button" class="btn primary" id="addOpen" data-addopen="1"><span aria-hidden="true">+</span> Add series</button>
       <button type="button" class="btn" id="shopBtn" data-shop="1" aria-pressed="false">Shopping list</button>
+      <button type="button" class="btn" id="gsBtn" data-gsopen="1">Search</button>
       <button type="button" class="btn" id="bcBtn" data-bcopen="1">Bookcase</button>
       <label class="btn" for="file">Import StoryGraph export</label>
       <input id="file" type="file" accept=".csv,text/csv" hidden>
@@ -584,6 +601,10 @@ html{overscroll-behavior-y:none}
     <div class="add-actions"><button type="button" class="btn" data-addclose="1">Cancel</button><button type="submit" class="btn primary" id="addBtn">Add series</button></div>
   </form>
 </div>
+<div id="gs" hidden role="dialog" aria-modal="true" aria-label="Search everything">
+  <div class="gs-top"><input id="gsq" type="search" placeholder="Search every series, author or ISBN" aria-label="Search every series, author or ISBN" autocomplete="off" autocapitalize="off" spellcheck="false"><button type="button" class="gs-x" data-gsclose="1">Cancel</button></div>
+  <div class="gs-list" id="gsList"></div>
+</div>
 <div id="trip" hidden role="dialog" aria-modal="true" aria-label="Shop trip">
   <div class="trip-top"><div><h2>Shop trip</h2><p id="tripSub"></p></div><button type="button" class="trip-x" data-tripclose="1" aria-label="Close shop trip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
   <div class="trip-list" id="tripList"></div>
@@ -614,6 +635,7 @@ html{overscroll-behavior-y:none}
     <div class="sheet-grab" aria-hidden="true"></div>
     <label class="sheet-item" for="file" data-sheetclose="1">Import StoryGraph export<small>Updates read status, dates and ratings</small></label>
     <label class="sheet-item" for="infoFile" data-sheetclose="1">Import series info</label>
+    <button type="button" class="sheet-item" data-gsopen="1">Search everything<small>Series, authors and ISBNs</small></button>
     <button type="button" class="sheet-item" data-bcopen="1">Bookcase<small>See what you own on shelves</small></button>
     <button type="button" class="sheet-item" data-checkvols2="1">Check for new volumes<small>Runs the update job in your data repo</small></button>
     <button type="button" class="sheet-item" data-sheetgo="1">Export, backup and settings<small>Opens the tools at the bottom of the page</small></button>
@@ -1228,6 +1250,62 @@ document.addEventListener("keydown", function(e){ if(e.key === "Escape") closeAd
   document.addEventListener("touchend", end, { passive:true });
   document.addEventListener("touchcancel", end, { passive:true });
 })();
+/* ---------- search everything ---------- */
+function fold(s){ return String(s || "").toLowerCase().normalize("NFD").replace(/[\u0300-\u036f]/g, "").replace(/[^a-z0-9]+/g, " ").trim(); }
+function gsSearch(raw){
+  var toks = fold(raw).split(" ").filter(Boolean), isbnQ = raw.replace(/[^0-9xX]/g, ""), out = [];
+  if(!toks.length) return out;
+  Object.keys(S.series).forEach(function(k){
+    var d = S.series[k]; if(d.hidden) return;
+    var i = d.info || {}, titles = fold([dname(d), d.name, i.matched, i.orig, i.en].join(" ")), au = fold(d.au), why = "", score = 0;
+    var inT = toks.every(function(t){ return titles.indexOf(t) >= 0; });
+    var inA = toks.every(function(t){ return au.indexOf(t) >= 0; });
+    var inBoth = toks.every(function(t){ return (titles + " " + au).indexOf(t) >= 0; });
+    if(inT){ score = fold(dname(d)).indexOf(toks.join(" ")) === 0 ? 100 : fold(dname(d)).indexOf(toks.join(" ")) > 0 ? 80 : 60; }
+    else if(inA){ score = 50; why = "Author: " + d.au; }
+    else if(inBoth){ score = 40; }
+    else if(isbnQ.length >= 6){
+      var hit = Object.keys(d.vols || {}).filter(function(n){ var v = d.vols[n]; return v && v.i && String(v.i).replace(/[^0-9xX]/g, "").indexOf(isbnQ) >= 0; })[0];
+      if(hit){ score = 70; why = "ISBN match: " + vw(d) + " " + hit; }
+    }
+    if(score) out.push({ key:k, d:d, score:score, why:why });
+  });
+  out.sort(function(a, b){ return b.score - a.score || dname(a.d).localeCompare(dname(b.d)); });
+  return out.slice(0, 60);
+}
+function gsRender(){
+  var raw = document.getElementById("gsq").value, el = document.getElementById("gsList");
+  if(!fold(raw)){ el.innerHTML = '<p class="gs-hint">Type part of a title, an author, or an ISBN.<br>Searches every tab at once.</p>'; return; }
+  var res = gsSearch(raw);
+  if(!res.length){ el.innerHTML = '<p class="gs-hint">Nothing matches \u201c' + esc(raw.trim()) + '\u201d.</p>'; return; }
+  var KN = { manga:"Manga", comic:"Comics" };
+  el.innerHTML = res.map(function(r){
+    var d = r.d, uv = unitView(d), owned = Object.keys(uv.vols).filter(function(n){ return uv.vols[n].o; }).length, T = uv.total;
+    var kind = d.kind === "novel" ? (subOf(d) === "prose" ? "Novel" : "Light novel") : (KN[d.kind] || "Manga");
+    var cv = safeCover(d.info && d.info.cover), single = singleBook(d);
+    var line = kind + (d.au && !r.why ? " \u00b7 " + d.au : "") + " \u00b7 " + (single ? (owned ? "owned" : "not owned") : owned + (T ? " of " + T : "") + " owned");
+    return '<button type="button" class="gs-row" data-gsgo="' + esc(r.key) + '">' + (cv ? '<img src="' + esc(cv) + '" alt="" loading="lazy" referrerpolicy="no-referrer" onerror="this.outerHTML=\'<span class=gs-ph></span>\'">' : '<span class="gs-ph"></span>') +
+      '<span><div class="t">' + esc(dname(d)) + '</div><div class="s">' + esc(line) + '</div>' + (r.why ? '<div class="w">' + esc(r.why) + '</div>' : '') + '</span></button>';
+  }).join("");
+}
+function openGs(){
+  closeSheet(); var g = document.getElementById("gs"), q = document.getElementById("gsq");
+  g.hidden = false; lockScroll(); q.value = ""; gsRender(); setTimeout(function(){ q.focus(); }, 30);
+}
+function closeGs(){ var g = document.getElementById("gs"); if(g.hidden) return; g.hidden = true; unlockScroll(); }
+function gsGo(key){
+  var d = S.series[key]; if(!d) return;
+  closeGs();
+  ui.shop = false; ui.kind = kindOf(d); if(ui.kind === "novel") ui.sub = subOf(d) === "prose" ? "prose" : "light"; ui.filter = "all"; ui.q = ""; ui.open[key] = true;
+  render(); renderShop();
+  var card = document.querySelector('article.card[data-key="' + key.replace(/"/g, "") + '"]');
+  if(card){ card.scrollIntoView({ block:"center" }); card.classList.add("flash"); setTimeout(function(){ card.classList.remove("flash"); }, 1600); }
+}
+document.getElementById("gsq").addEventListener("input", gsRender);
+document.addEventListener("keydown", function(e){
+  if(e.key === "Escape" && !document.getElementById("gs").hidden){ closeGs(); return; }
+  if(e.key === "/" && !/^(INPUT|TEXTAREA|SELECT)$/.test((document.activeElement || {}).tagName || "") && document.getElementById("gs").hidden && !e.metaKey && !e.ctrlKey){ e.preventDefault(); openGs(); }
+});
 /* ---------- shop trip: a big checklist for when you are in the shop ---------- */
 var tripWake = null;
 function tripLoad(){ try{ return JSON.parse(localStorage.getItem("ms-trip") || "{}") || {}; }catch(e){ return {}; } }
@@ -2059,6 +2137,9 @@ document.addEventListener("click", function(e){
     var pk = b.dataset.pin; if(S.series[pk]){ S.series[pk].fav = !S.series[pk].fav; saveSeries(pk); render(); }
     return;
   }
+  if(b.dataset.gsopen){ openGs(); return; }
+  if(b.dataset.gsclose){ closeGs(); return; }
+  if(b.dataset.gsgo){ gsGo(b.dataset.gsgo); return; }
   if(b.dataset.shoppickbtn){ ui.shopPick = !ui.shopPick; renderShop(); return; }
   if(b.dataset.tripopen){ openTrip(); return; }
   if(b.dataset.tripclose){ closeTrip(); return; }
