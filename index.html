@@ -1713,7 +1713,9 @@ function renderShop(){
 function shopLink(doc, u, single){
   var t = dname(doc).replace(/\s*\((novel|light novel|manga)\)\s*/ig, " ").trim();
   var q = single ? t + (doc.au ? " " + doc.au : "") : t + " " + (kindOf(doc) === "novel" && subOf(doc) !== "prose" ? "volume " : "vol ") + uLabel(doc, u).split(/[\u2013-]/)[0];
-  return '<a class="shoplink" href="https://www.waterstones.com/books/search/term/' + encodeURIComponent(q) + '" target="_blank" rel="noopener noreferrer" title="Search Waterstones" aria-label="Search Waterstones for ' + esc(q) + '"><img src="waterstones.png" alt="" width="22" height="22"></a>';
+  var mk = function(url, img, name){ return '<a class="shoplink" href="' + url + encodeURIComponent(q) + '" target="_blank" rel="noopener noreferrer" title="Search ' + name + '" aria-label="Search ' + name + ' for ' + esc(q) + '"><img src="' + img + '" alt="" width="22" height="22"></a>'; };
+  /* manga is also worth checking at SciFier; novels stay with Waterstones */
+  return mk("https://www.waterstones.com/books/search/term/", "waterstones.png", "Waterstones") + (kindOf(doc) === "manga" ? mk("https://scifier.com/search.php?search_query=", "scifier.png", "SciFier") : "");
 }
 function shopItem(e){
   var doc = S.series[e.key], multi = e.count > 1, open = multi && !!ui.shopOpen[e.key];
