@@ -204,6 +204,7 @@ details.fix select{padding:5px 8px;border-radius:6px;border:1px solid var(--line
 .shop-pick[open] summary{margin-bottom:6px}
 .pick-list{display:flex;flex-wrap:wrap;gap:6px;padding-bottom:4px}
 .pickbtn{font-variant-numeric:tabular-nums}
+.shoplink{margin-left:8px;font-size:12px;color:var(--read);text-decoration:none;white-space:nowrap;border-bottom:1px solid currentColor}
 .shop-item{border-top:1px solid var(--line)}
 .shop-item .shop-row{border-top:0}
 .shop-toggle{all:unset;box-sizing:border-box;flex:1 1 200px;min-width:0;font-weight:600;cursor:pointer;display:flex;gap:8px;align-items:baseline;border-radius:6px;overflow-wrap:anywhere}
@@ -1707,6 +1708,12 @@ function renderShop(){
     '<textarea id="shopText" class="shop-text" readonly hidden aria-label="Shopping list text"></textarea>' +
     '<p class="hint" style="margin:8px 0 0">Press Bought to mark a series\u2019 listed volumes as owned.</p>';
 }
+/* a Waterstones search for the book, so buying is one tap away */
+function shopLink(doc, u, single){
+  var t = dname(doc).replace(/\s*\((novel|light novel|manga)\)\s*/ig, " ").trim();
+  var q = single ? t + (doc.au ? " " + doc.au : "") : t + " " + (kindOf(doc) === "novel" && subOf(doc) !== "prose" ? "volume " : "vol ") + uLabel(doc, u).split(/[\u2013-]/)[0];
+  return '<a class="shoplink" href="https://www.waterstones.com/books/search/term/' + encodeURIComponent(q) + '" target="_blank" rel="noopener noreferrer" aria-label="Search Waterstones for ' + esc(q) + '">Waterstones \u2197</a>';
+}
 function shopItem(e){
   var doc = S.series[e.key], multi = e.count > 1, open = multi && !!ui.shopOpen[e.key];
   var fav = doc.fav ? '<span class="favmark" title="Featured" aria-label="Featured">\u25C6 </span>' : '';
@@ -1716,9 +1723,9 @@ function shopItem(e){
   var units = e.vols.map(function(u){ return { u:u, label:vw(doc) + " " + uLabel(doc,u) }; });
   if(e.extra) units.push({ u:e.extra, label:vw(doc) + " " + uLabel(doc,e.extra) + " (if out)" });
   var list = multi ? '<ul class="shop-vol-list"' + (open ? '' : ' hidden') + '>' + units.map(function(x){
-    return '<li><span>' + esc(x.label) + '</span><button type="button" class="btn small" data-boughtvol="' + esc(e.key) + '"' + (e.phys ? ' data-phys="1"' : '') + ' data-u="' + esc(String(x.u)) + '" aria-label="Mark ' + esc(x.label) + ' as bought">Mark bought</button></li>';
+    return '<li><span>' + esc(x.label) + ' ' + shopLink(doc, x.u, false) + '</span><button type="button" class="btn small" data-boughtvol="' + esc(e.key) + '"' + (e.phys ? ' data-phys="1"' : '') + ' data-u="' + esc(String(x.u)) + '" aria-label="Mark ' + esc(x.label) + ' as bought">Mark bought</button></li>';
   }).join("") + '</ul>' : '';
-  return '<div class="shop-item"><div class="shop-row">' + name + '<span class="shop-vols">' + esc(e.text) + '</span>' +
+  return '<div class="shop-item"><div class="shop-row">' + name + '<span class="shop-vols">' + esc(e.text) + (multi ? '' : ' ' + shopLink(doc, e.vols[0] != null ? e.vols[0] : (e.extra || 1), singleBook(doc))) + '</span>' +
     '<button type="button" class="btn small" data-bought="' + esc(e.key) + '"' + (e.phys ? ' data-phys="1"' : '') + '>' + (multi ? 'All bought' : 'Bought') + '</button></div>' + list + '</div>';
 }
 var undoState = null, undoTimer = null;
