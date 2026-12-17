@@ -204,7 +204,8 @@ details.fix select{padding:5px 8px;border-radius:6px;border:1px solid var(--line
 .shop-pick[open] summary{margin-bottom:6px}
 .pick-list{display:flex;flex-wrap:wrap;gap:6px;padding-bottom:4px}
 .pickbtn{font-variant-numeric:tabular-nums}
-.shoplink{margin-left:8px;font-size:12px;color:var(--read);text-decoration:none;white-space:nowrap;border-bottom:1px solid currentColor}
+.shoplink{display:inline-flex;vertical-align:middle;margin-left:8px;width:30px;height:30px;align-items:center;justify-content:center;background:#fff;border:1px solid var(--line);border-radius:8px}
+.shoplink img{display:block;width:22px;height:22px}
 .shop-item{border-top:1px solid var(--line)}
 .shop-item .shop-row{border-top:0}
 .shop-toggle{all:unset;box-sizing:border-box;flex:1 1 200px;min-width:0;font-weight:600;cursor:pointer;display:flex;gap:8px;align-items:baseline;border-radius:6px;overflow-wrap:anywhere}
@@ -1712,7 +1713,7 @@ function renderShop(){
 function shopLink(doc, u, single){
   var t = dname(doc).replace(/\s*\((novel|light novel|manga)\)\s*/ig, " ").trim();
   var q = single ? t + (doc.au ? " " + doc.au : "") : t + " " + (kindOf(doc) === "novel" && subOf(doc) !== "prose" ? "volume " : "vol ") + uLabel(doc, u).split(/[\u2013-]/)[0];
-  return '<a class="shoplink" href="https://www.waterstones.com/books/search/term/' + encodeURIComponent(q) + '" target="_blank" rel="noopener noreferrer" aria-label="Search Waterstones for ' + esc(q) + '">Waterstones \u2197</a>';
+  return '<a class="shoplink" href="https://www.waterstones.com/books/search/term/' + encodeURIComponent(q) + '" target="_blank" rel="noopener noreferrer" title="Search Waterstones" aria-label="Search Waterstones for ' + esc(q) + '"><img src="waterstones.png" alt="" width="22" height="22"></a>';
 }
 function shopItem(e){
   var doc = S.series[e.key], multi = e.count > 1, open = multi && !!ui.shopOpen[e.key];
