@@ -204,6 +204,7 @@ details.fix select{padding:5px 8px;border-radius:6px;border:1px solid var(--line
 .shop-pick[open] summary{margin-bottom:6px}
 .pick-list{display:flex;flex-wrap:wrap;gap:6px;padding-bottom:4px}
 .pickbtn{font-variant-numeric:tabular-nums}
+.shop-pick{display:flex;flex-direction:column;gap:6px;margin:8px 0 10px;padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--surface)}
 .shoplink{display:inline-flex;vertical-align:middle;margin-left:8px;width:30px;height:30px;align-items:center;justify-content:center;background:#fff;border:1px solid var(--line);border-radius:8px}
 .shoplink img{display:block;width:22px;height:22px}
 .shop-item{border-top:1px solid var(--line)}
@@ -301,7 +302,7 @@ details[open] summary{margin-bottom:10px}
 .card[data-level="titles"] .cov{width:34px;height:48px}
 /* read-only while showing the saved copy (offline, or until GitHub has answered) */
 body.ro .vol,body.ro .pin{pointer-events:none}
-body.ro :is(button,label.btn,label.sheet-item,select,input,textarea):not(.vol):not(.pin):not([data-kind],[data-sub],[data-shopkind],[data-bcopen],[data-bckind],[data-bcclose],[data-bcspine],[data-tab],[data-shop],[data-toggle],[data-filter],[data-sheetclose],[data-retry],[data-signout],[data-reconnect],#q){pointer-events:none;opacity:.5}
+body.ro :is(button,label.btn,label.sheet-item,select,input,textarea):not(.vol):not(.pin):not([data-kind],[data-sub],[data-tripopen],[data-tripclose],[data-triptick],[data-tripdone],[data-shoppickbtn],[data-shopkind],[data-bcopen],[data-bckind],[data-bcclose],[data-bcspine],[data-tab],[data-shop],[data-toggle],[data-filter],[data-sheetclose],[data-retry],[data-signout],[data-reconnect],#q){pointer-events:none;opacity:.5}
 .ctl{display:contents}
 .picks:empty,.covers:empty{display:none}
 .covers{display:flex;flex-wrap:wrap;gap:8px;padding:8px 0}
@@ -315,6 +316,27 @@ body.ro :is(button,label.btn,label.sheet-item,select,input,textarea):not(.vol):n
 .pick{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
 .pick img{width:34px;height:48px;object-fit:cover;border-radius:4px;flex:none;background:var(--line)}
 .pick .pt{flex:1;min-width:0;font-size:13px}.pick .pt b{display:block;font-size:14px;overflow-wrap:anywhere}
+#trip{position:fixed;inset:0;z-index:96;display:flex;flex-direction:column;background:var(--bg);color:var(--ink)}
+#trip[hidden]{display:none}
+.trip-top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:calc(12px + var(--safe-t)) 16px 10px;border-bottom:1px solid var(--line)}
+.trip-top h2{margin:0;font:700 24px var(--font-display)}
+.trip-top p{margin:2px 0 0;font-size:13px;color:var(--muted)}
+.trip-x{all:unset;cursor:pointer;width:40px;height:40px;border-radius:50%;display:flex;align-items:center;justify-content:center;background:var(--surface);border:1px solid var(--line)}
+.trip-x svg{width:20px;height:20px;fill:none;stroke:var(--ink);stroke-width:2.4;stroke-linecap:round}
+.trip-list{flex:1;overflow-y:auto;overscroll-behavior:contain;padding:6px 16px 24px;max-width:720px;width:100%;margin:0 auto;box-sizing:border-box}
+.trip-list h3{margin:18px 0 4px;font:700 13px var(--font-body);letter-spacing:.6px;text-transform:uppercase;color:var(--muted)}
+.trip-row{all:unset;box-sizing:border-box;cursor:pointer;display:flex;align-items:center;gap:14px;width:100%;min-height:60px;padding:8px 4px;border-bottom:1px solid var(--line)}
+.trip-row .box{flex:none;width:32px;height:32px;border-radius:9px;border:2px solid var(--muted);display:flex;align-items:center;justify-content:center}
+.trip-row .box svg{width:20px;height:20px;fill:none;stroke:var(--read-ink);stroke-width:3.4;stroke-linecap:round;stroke-linejoin:round;opacity:0}
+.trip-row .tx{display:flex;flex-direction:column;min-width:0}
+.trip-row .tn{font:600 18px/1.25 var(--font-body)}
+.trip-row .tv{font-size:15px;color:var(--want)}
+.trip-row[aria-checked="true"] .box{background:var(--read);border-color:var(--read)}
+.trip-row[aria-checked="true"] .box svg{opacity:1}
+.trip-row[aria-checked="true"] .tn{text-decoration:line-through;color:var(--muted)}
+.trip-row:focus-visible{outline:2px solid var(--read);outline-offset:2px}
+.trip-bar{padding:10px 16px calc(12px + var(--safe-b));border-top:1px solid var(--line);background:var(--surface)}
+.trip-bar .btn{width:100%;max-width:720px;display:block;margin:0 auto;min-height:48px;font-size:16px}
 #bookcase{position:fixed;inset:0;z-index:95;display:flex;flex-direction:column;color:#f4e9d8;
   background:radial-gradient(120% 70% at 50% -10%,#6b4a2c 0%,#3b2716 45%,#1f140b 100%)}
 #bookcase[hidden]{display:none}
@@ -561,6 +583,11 @@ html{overscroll-behavior-y:none}
     <label class="add-check"><input type="checkbox" id="addLookup" checked> Look up the cover, status and volume count</label>
     <div class="add-actions"><button type="button" class="btn" data-addclose="1">Cancel</button><button type="submit" class="btn primary" id="addBtn">Add series</button></div>
   </form>
+</div>
+<div id="trip" hidden role="dialog" aria-modal="true" aria-label="Shop trip">
+  <div class="trip-top"><div><h2>Shop trip</h2><p id="tripSub"></p></div><button type="button" class="trip-x" data-tripclose="1" aria-label="Close shop trip"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6L6 18"/></svg></button></div>
+  <div class="trip-list" id="tripList"></div>
+  <div class="trip-bar"><button type="button" class="btn primary" id="tripDone" data-tripdone="1" disabled>Mark bought</button></div>
 </div>
 <div id="bookcase" hidden role="dialog" aria-modal="true" aria-label="Bookcase">
   <div class="bc-top">
@@ -1201,6 +1228,61 @@ document.addEventListener("keydown", function(e){ if(e.key === "Escape") closeAd
   document.addEventListener("touchend", end, { passive:true });
   document.addEventListener("touchcancel", end, { passive:true });
 })();
+/* ---------- shop trip: a big checklist for when you are in the shop ---------- */
+var tripWake = null;
+function tripLoad(){ try{ return JSON.parse(localStorage.getItem("ms-trip") || "{}") || {}; }catch(e){ return {}; } }
+function tripSave(t){ try{ localStorage.setItem("ms-trip", JSON.stringify(t)); }catch(e){} }
+function tripUnits(){
+  var out = [];
+  shopFiltered(buyEntries()).forEach(function(e){
+    var doc = S.series[e.key];
+    e.vols.forEach(function(u){ out.push({ id:e.key + "|" + u + (e.phys ? "|p" : ""), key:e.key, u:u, name:e.name, label:singleBook(doc) ? "" : vw(doc) + " " + uLabel(doc, u) }); });
+  });
+  return out;
+}
+function renderTrip(){
+  var units = tripUnits(), ticks = tripLoad(), clean = {}, n = 0;
+  units.forEach(function(x){ if(ticks[x.id]){ clean[x.id] = 1; n++; } });
+  tripSave(clean);
+  var kindName = ui.shopKind === "all" ? "everything" : (SHOP_KINDS.filter(function(k){ return k[0] === ui.shopKind; })[0] || ["", ""])[1].toLowerCase();
+  document.getElementById("tripSub").textContent = n + " of " + units.length + " found \u00b7 showing " + kindName;
+  var html = "", last = "";
+  units.forEach(function(x){
+    if(x.key !== last){ html += '<h3>' + (S.series[x.key].fav ? '\u25C6 ' : '') + esc(x.name) + '</h3>'; last = x.key; }
+    html += '<button type="button" class="trip-row" role="checkbox" aria-checked="' + !!clean[x.id] + '" data-triptick="' + esc(x.id) + '"><span class="box"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></span><span class="tx"><span class="tn">' + esc(x.label || x.name) + '</span>' + (x.label ? '' : '<span class="tv">Book</span>') + '</span></button>';
+  });
+  document.getElementById("tripList").innerHTML = html || '<p class="muted" style="padding:30px 0;text-align:center">Nothing to buy.</p>';
+  var b = document.getElementById("tripDone"); b.disabled = !n; b.textContent = n ? "Mark " + n + " as bought" : "Tick what you find";
+}
+function openTrip(){
+  var t = document.getElementById("trip"); renderTrip(); t.hidden = false; lockScroll();
+  try{ if(navigator.wakeLock) navigator.wakeLock.request("screen").then(function(l){ tripWake = l; }, function(){}); }catch(e){}
+}
+function closeTrip(){
+  var t = document.getElementById("trip"); if(t.hidden) return; t.hidden = true; unlockScroll();
+  try{ if(tripWake){ tripWake.release(); tripWake = null; } }catch(e){}
+}
+function tripToggle(id){
+  var t = tripLoad(); if(t[id]) delete t[id]; else t[id] = 1; tripSave(t);
+  var y = document.getElementById("tripList").scrollTop; renderTrip(); document.getElementById("tripList").scrollTop = y;
+}
+function tripDone(){
+  var ticks = tripLoad(), byKey = {}, count = 0;
+  tripUnits().forEach(function(x){ if(ticks[x.id]){ (byKey[x.key] = byKey[x.key] || []).push(x.u); count++; } });
+  var keys = Object.keys(byKey); if(!keys.length) return;
+  var lastSnap = null;
+  keys.forEach(function(k){
+    var doc = S.series[k], nums = [];
+    byKey[k].forEach(function(u){ nums = nums.concat(membersOf(doc, u)); });
+    if(keys.length === 1) lastSnap = snapVols(doc, nums);
+    nums.forEach(function(n){ var v = doc.vols[n] || (doc.vols[n] = { s:"", o:false, d:"", m:false }); v.o = true; v.m = true; delete v.no; delete v.dg; delete v.wp; });
+    saveSeries(k);
+  });
+  tripSave({}); closeTrip(); render(); renderShop();
+  if(lastSnap) offerUndo(keys[0], lastSnap, "Marked " + count + " as bought");
+  else setStatus("Marked " + count + " volumes as bought.");
+}
+document.addEventListener("keydown", function(e){ if(e.key === "Escape" && !document.getElementById("trip").hidden) closeTrip(); });
 /* ---------- bookcase: a look at everything you own, on shelves ---------- */
 var bc = { kind:"all", sel:"" };
 function hrand(str){ var x = 2166136261; for(var i=0;i<str.length;i++){ x ^= str.charCodeAt(i); x = Math.imul(x, 16777619); } return (x >>> 0) / 4294967296; }
@@ -1704,18 +1786,36 @@ function renderShop(){
   }).join("");
   el.innerHTML = '<div class="shop-head"><h2>Shopping list</h2><span class="muted">' + shown + ' volume' + (shown===1?'':'s') + ' in ' + list.length + ' series</span><span class="spacer"></span>' +
     '<label class="shop-opt"><input type="checkbox" id="shopNext"' + (ui.shopNext ? ' checked' : '') + '> Include the next volume of series with no known total</label>' +
-    '<button type="button" class="btn small" data-shopcopy="1">Copy list</button></div>' + chips +
+    '<button type="button" class="btn small" data-shopcopy="1">Copy list</button>' +
+    '<button type="button" class="btn small" data-shoppickbtn="1" aria-expanded="' + !!ui.shopPick + '">Shops</button>' +
+    (shown ? '<button type="button" class="btn small primary" data-tripopen="1">Shop trip</button>' : '') + '</div>' + (ui.shopPick ? shopPicker() : '') + chips +
     (groups || '<p class="muted">Nothing to buy. Series you have started with every volume owned or read, and anything on your StoryGraph to-read list that you already own, are left out.</p>') +
     '<textarea id="shopText" class="shop-text" readonly hidden aria-label="Shopping list text"></textarea>' +
     '<p class="hint" style="margin:8px 0 0">Press Bought to mark a series\u2019 listed volumes as owned.</p>';
 }
-/* a Waterstones search for the book, so buying is one tap away */
-function shopLink(doc, u, single){
+/* shops you can search from the list; which ones show is your choice, kept on this device */
+var SHOPS = [
+  { id:"waterstones", name:"Waterstones", url:"https://www.waterstones.com/books/search/term/", img:"waterstones.png", kinds:["manga","novel","comic"], on:true, note:"" },
+  { id:"scifier", name:"SciFier", url:"https://scifier.com/search.php?search_query=", img:"scifier.png", kinds:["manga"], on:true, note:"manga only" },
+  { id:"amazon", name:"Amazon UK", url:"https://www.amazon.co.uk/s?i=stripbooks&k=", img:"amazon.png", kinds:["manga","novel","comic"], on:false, note:"" },
+  { id:"fp", name:"Forbidden Planet", url:"https://forbiddenplanet.com/catalog/?q=", img:"forbiddenplanet.png", kinds:["manga","comic"], on:false, note:"manga and comics" }
+];
+function shopsOn(){ var m = {}; try{ m = JSON.parse(localStorage.getItem("ms-shops") || "{}") || {}; }catch(e){} return SHOPS.filter(function(s){ return s.id in m ? !!m[s.id] : s.on; }); }
+function shopQuery(doc, u, single){
   var t = dname(doc).replace(/\s*\((novel|light novel|manga)\)\s*/ig, " ").trim();
-  var q = single ? t + (doc.au ? " " + doc.au : "") : t + " " + (kindOf(doc) === "novel" && subOf(doc) !== "prose" ? "volume " : "vol ") + uLabel(doc, u).split(/[\u2013-]/)[0];
-  var mk = function(url, img, name){ return '<a class="shoplink" href="' + url + encodeURIComponent(q) + '" target="_blank" rel="noopener noreferrer" title="Search ' + name + '" aria-label="Search ' + name + ' for ' + esc(q) + '"><img src="' + img + '" alt="" width="22" height="22"></a>'; };
-  /* manga is also worth checking at SciFier; novels stay with Waterstones */
-  return mk("https://www.waterstones.com/books/search/term/", "waterstones.png", "Waterstones") + (kindOf(doc) === "manga" ? mk("https://scifier.com/search.php?search_query=", "scifier.png", "SciFier") : "");
+  return single ? t + (doc.au ? " " + doc.au : "") : t + " " + (kindOf(doc) === "novel" && subOf(doc) !== "prose" ? "volume " : "vol ") + uLabel(doc, u).split(/[\u2013-]/)[0];
+}
+function shopLink(doc, u, single){
+  var q = shopQuery(doc, u, single), kind = kindOf(doc);
+  return shopsOn().filter(function(s){ return s.kinds.indexOf(kind) >= 0; }).map(function(s){
+    return '<a class="shoplink" href="' + s.url + encodeURIComponent(q) + '" target="_blank" rel="noopener noreferrer" title="Search ' + s.name + '" aria-label="Search ' + s.name + ' for ' + esc(q) + '"><img src="' + s.img + '" alt="" width="22" height="22"></a>';
+  }).join("");
+}
+function shopPicker(){
+  var on = shopsOn().map(function(s){ return s.id; });
+  return '<div class="shop-pick"><p class="hint" style="margin:0 0 6px">Shops to search from this list (saved on this device):</p>' + SHOPS.map(function(s){
+    return '<label class="shop-opt"><input type="checkbox" data-shopset="' + s.id + '"' + (on.indexOf(s.id) >= 0 ? ' checked' : '') + '> <img src="' + s.img + '" alt="" width="18" height="18" style="vertical-align:middle;margin:0 4px"> ' + s.name + (s.note ? ' <span class="muted">(' + s.note + ')</span>' : '') + '</label>';
+  }).join("") + '</div>';
 }
 function shopItem(e){
   var doc = S.series[e.key], multi = e.count > 1, open = multi && !!ui.shopOpen[e.key];
@@ -1959,6 +2059,11 @@ document.addEventListener("click", function(e){
     var pk = b.dataset.pin; if(S.series[pk]){ S.series[pk].fav = !S.series[pk].fav; saveSeries(pk); render(); }
     return;
   }
+  if(b.dataset.shoppickbtn){ ui.shopPick = !ui.shopPick; renderShop(); return; }
+  if(b.dataset.tripopen){ openTrip(); return; }
+  if(b.dataset.tripclose){ closeTrip(); return; }
+  if(b.dataset.triptick){ tripToggle(b.dataset.triptick); return; }
+  if(b.dataset.tripdone){ tripDone(); return; }
   if(b.dataset.shop){ ui.shop = !ui.shop; renderShop(); return; }
   if(b.dataset.shopcopy){ copyShop(); return; }
   if(b.dataset.shoptoggle){ var sk = b.dataset.shoptoggle; ui.shopOpen[sk] = !ui.shopOpen[sk]; renderShop(); return; }
@@ -2048,6 +2153,7 @@ document.addEventListener("change", function(e){
   var t = e.target;
   if(t.id === "file" || t.id === "infoFile" || t.id === "restoreFile"){ handleFile(t.files[0]); t.value=""; return; }
   if(t.id === "expNoIsbn"){ updateExpInfo(); return; }
+  if(t.dataset && t.dataset.shopset){ var m = {}; try{ m = JSON.parse(localStorage.getItem("ms-shops") || "{}") || {}; }catch(e){} SHOPS.forEach(function(s){ if(!(s.id in m)) m[s.id] = s.on; }); m[t.dataset.shopset] = t.checked; try{ localStorage.setItem("ms-shops", JSON.stringify(m)); }catch(e){} renderShop(); return; }
   if(t.id === "shopNext"){ ui.shopNext = t.checked; renderShop(); return; }
   if(t.id === "sortSel"){ S.meta.sort = t.value; saveMeta(); renderCards(); return; }
   if(t.id === "claudeLookup"){ S.meta.claudeLookup = t.checked; saveMeta(); return; }
